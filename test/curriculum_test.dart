@@ -89,6 +89,31 @@ void main() {
       expect(n, greaterThan(12));
       expect(n, Curriculum.I.unitsOf('A1').length);
     });
+
+    test('同一关不会全是一个字母开头（词表后半段是字母序）', () {
+      for (final lv in ['A1', 'A2', 'B1']) {
+        for (final u in Curriculum.I.unitsOf(lv).where((u) => !u.review)) {
+          final firsts = <String, int>{};
+          for (final w in u.words) {
+            final k = w.en.isEmpty ? '?' : w.en[0].toLowerCase();
+            firsts[k] = (firsts[k] ?? 0) + 1;
+          }
+          final worst = firsts.values.reduce((a, b) => a > b ? a : b);
+          expect(worst, lessThanOrEqualTo(u.total ~/ 2),
+              reason: '$lv ${u.id} 有 $worst/${u.total} 个词同首字母，太集中了');
+        }
+      }
+    });
+
+    test('发牌不重不漏：每关的词合起来正好是整级词表', () {
+      final units = Curriculum.I.unitsOf('A1');
+      final learnWords = [
+        for (final u in units.where((u) => !u.review)) ...u.words,
+      ];
+      final en = [for (final w in learnWords) w.en];
+      expect(en.length, Curriculum.I.wordCountOf('A1'));
+      expect(en.toSet().length, en.length, reason: '同一个词不该出现在两关里');
+    });
   });
 
   test('学完词就算打卡：addToday 记进 Progress.days', () {

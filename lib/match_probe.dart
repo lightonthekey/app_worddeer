@@ -6,7 +6,9 @@ import 'package:flutter/rendering.dart';
 
 import 'bank.dart';
 import 'confetti.dart';
+import 'curriculum.dart';
 import 'pages/match.dart';
+import 'ui.dart';
 
 /// 配对游戏页的截图验证入口（独立于正式 App）。
 ///
@@ -33,9 +35,16 @@ class _ProbeApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final words = (WordBank.I.byLevel[1] ?? WordBank.I.words).take(20).toList();
+    // 用真实的第一关（跳着取词后的词表）：牌面长短才和用户看到的一样
+    final words = Curriculum.I.unitsOf('A1').first.words;
     return MaterialApp(
       debugShowCheckedModeBanner: false,
+      // 和正式 App 一致的字号缩放，截图才代表真机观感
+      builder: (context, child) => MediaQuery.withClampedTextScaling(
+        minScaleFactor: kTextScale,
+        maxScaleFactor: kTextScaleMax,
+        child: child!,
+      ),
       home: Stack(
         children: [
           RepaintBoundary(
@@ -72,6 +81,14 @@ class _ShooterState extends State<_Shooter> {
     final dir = Directory('${Directory.current.path}/design/shots');
     if (!dir.existsSync()) dir.createSync(recursive: true);
     if (_demo == 3) return _soak(dir);
+    // 6 = 连打 5 对，等巩固台装满再截：验「一屏 3 格 + 左边缘露出 1/5」
+    if (_demo == 6) {
+      await Future<void>.delayed(const Duration(seconds: 26));
+      await WidgetsBinding.instance.endOfFrame;
+      await _shoot('${dir.path}/flutter-shelf-peek.png');
+      stdout.writeln('SHELF PEEK OK -> ${dir.path}/flutter-shelf-peek.png');
+      exit(0);
+    }
     // 4 = 只拍「答对后卡片悬浮」那一段：起跳 400ms 已结束、还没到 900ms 后的起爆。
     //     定时器起跑时刻不确定，所以在悬浮窗口里连拍 4 张，挑干净的看。
     if (_demo == 4) {

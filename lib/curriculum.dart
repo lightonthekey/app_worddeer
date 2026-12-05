@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -311,28 +312,53 @@ class Curriculum {
   /// 某级别的关卡表：每 20 词一关，每 5 个学习关后插一关复习
   /// （复习关把这 5 关的 100 词再过一遍）。
   ///
-  /// 关数不再是固定 12：A1 452 词 = 23 个学习关 + 4 个复习关 = 27 关。
-  /// 词库热更新后词数变了，这里跟着变，不用改代码。
+  /// 关数不是固定值：词库有多少词就切多少关。词库热更新后词数变了，
+  /// 这里跟着变，不用改代码。
+  ///
+  /// **跳着取词，不是顺着切 20 个一份**：词库后半段是字母序
+  /// （about, above, action, activity…），顺着切会让整关 20 个词全是 A 开头，
+  /// 玩家能靠首字母猜答案，也不像真在学词。
+  ///
+  /// 做法是按一个与词数互质的步长扫一遍词表（`pool[(k * 关数) % 词数]`，
+  /// 互质保证每个词刚好取到一次），再按 20 个一段切开。每关的词来自词表
+  /// 各个段落，首字母自然散开（实测每关同字母最多 3–4 个），而且除最后一关
+  /// 外都是整整 20 词，复习关正好是 100 词。
+  ///
+  /// 这个划分只取决于词库内容，重启、换设备都完全一致，
+  /// 已学进度（按关记数）不会错位。
   List<Unit> unitsOf(String lv) {
     if (_cache.containsKey(lv)) return _cache[lv]!;
     final info = kLevels.firstWhere((l) => l.id == lv, orElse: () => kLevels[0]);
     final pool = WordBank.I.byLevel[info.code] ?? WordBank.I.words;
     if (pool.isEmpty) return const [];
 
+    final learnCount = (pool.length / perUnit).ceil();
+    // 步长要跟词数互质，扫一遍才不会重复/漏词
+    var stride = learnCount;
+    while (_gcd(stride, pool.length) != 1) {
+      stride++;
+    }
+    final spread = [
+      for (var k = 0; k < pool.length; k++) pool[(k * stride) % pool.length],
+    ];
+    final buckets = [
+      for (var i = 0; i < learnCount; i++)
+        spread.sublist(
+          i * perUnit,
+          math.min((i + 1) * perUnit, spread.length),
+        ),
+    ];
+
     final out = <Unit>[];
     final learns = <List<Word>>[];
-    var cursor = 0;
     var no = 0;
 
-    while (cursor < pool.length) {
-      final words = <Word>[
-        for (var k = 0; k < perUnit && cursor < pool.length; k++) pool[cursor++],
-      ];
+    for (final words in buckets) {
       learns.add(words);
       out.add(Unit('U${++no}', false, words));
 
       // 满 5 关收一段复习；整个级别学完就不再补复习关
-      if (learns.length % learnPerReview == 0 && cursor < pool.length) {
+      if (learns.length % learnPerReview == 0 && learns.length < learnCount) {
         final tail = learns.sublist(learns.length - learnPerReview);
         out.add(Unit('U${++no}', true, [
           for (final u in tail) ...u,
@@ -342,6 +368,8 @@ class Curriculum {
     _cache[lv] = out;
     return out;
   }
+
+  static int _gcd(int a, int b) => b == 0 ? a : _gcd(b, a % b);
 
   /// 该级别的关卡总数（界面上所有「x / y 关」的分母都用它）
   int unitCountOf(String lv) => unitsOf(lv).length;

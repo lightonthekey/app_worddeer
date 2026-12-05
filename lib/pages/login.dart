@@ -1,7 +1,9 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../auth.dart';
 import '../entitlement.dart';
+import '../legal.dart';
 import '../progress_sync.dart';
 import '../ui.dart';
 
@@ -21,14 +23,36 @@ class _LoginPageState extends State<LoginPage> {
   bool _isRegister = false; // false 登录 / true 注册
   bool _busy = false;
   bool _showPassword = false;
+  bool _agreed = false; // 注册才需要：必须先同意用户协议与隐私政策
   String? _error;
+
+  /// 协议链接的点击识别器放字段里，避免每次 build 都新建、泄漏到手势竞技场
+  late final TapGestureRecognizer _termsTap = TapGestureRecognizer()
+    ..onTap = () => _openLink(kTermsUrl);
+  late final TapGestureRecognizer _privacyTap = TapGestureRecognizer()
+    ..onTap = () => _openLink(kPrivacyUrl);
 
   @override
   void dispose() {
     _username.dispose();
     _password.dispose();
     _nickname.dispose();
+    _termsTap.dispose();
+    _privacyTap.dispose();
     super.dispose();
+  }
+
+  /// 用系统浏览器打开协议；没浏览器时 openLegal 会把地址复制进剪贴板
+  Future<void> _openLink(String url) async {
+    final ok = await openLegal(url);
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('链接已复制，可粘贴到浏览器打开'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+    }
   }
 
   Future<void> _submit() async {
@@ -37,6 +61,18 @@ class _LoginPageState extends State<LoginPage> {
     if (username.isEmpty || password.isEmpty) {
       setState(() => _error = '请输入用户名和密码');
       return;
+    }
+    if (_isRegister) {
+      // 后台按 utf8 rune 计昵称长度（ErrBadNickname），前端用 runes 对齐同一口径，
+      // 一个 emoji 算 1 个字；拖到 17 就当场拦下，不浪费一次网络往返。
+      if (_nickname.text.trim().runes.length > 16) {
+        setState(() => _error = '昵称最多 16 个字');
+        return;
+      }
+      if (!_agreed) {
+        setState(() => _error = '请先阅读并同意用户协议和隐私政策');
+        return;
+      }
     }
     setState(() {
       _busy = true;
@@ -110,12 +146,17 @@ class _LoginPageState extends State<LoginPage> {
                     _field(
                       controller: _nickname,
                       label: '昵称（可选）',
-                      hint: '给别人看的名字',
+                      hint: '给别人看的名字，最多 16 个字',
                       inputAction: TextInputAction.next,
+                      maxRunes: 16,
                     ),
                   ],
                   const SizedBox(height: 12),
                   _passwordField(),
+                  if (_isRegister) ...[
+                    const SizedBox(height: 10),
+                    _agreeRow(),
+                  ],
                   if (_error != null) ...[
                     const SizedBox(height: 10),
                     Text(_error!, style: const TextStyle(fontSize: 12.5, color: kRed)),
@@ -160,11 +201,65 @@ class _LoginPageState extends State<LoginPage> {
     );
   }
 
+  /// 注册时的协议勾选：勾选框和文案分行排，链接单独可点（点链接不会误勾）。
+  Widget _agreeRow() {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        SizedBox(
+          width: 22,
+          height: 30,
+          child: Center(
+            child: Checkbox(
+              value: _agreed,
+              // 勾选后立刻清掉「请先同意」那条错，不必再点一次提交才知道生效
+              onChanged: (v) => setState(() {
+                _agreed = v ?? false;
+                if (_agreed && _error == '请先阅读并同意用户协议和隐私政策') {
+                  _error = null;
+                }
+              }),
+              visualDensity: VisualDensity.compact,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              side: BorderSide(color: kN3),
+              activeColor: kPrimary,
+            ),
+          ),
+        ),
+        const SizedBox(width: 4),
+        Expanded(
+          child: Text.rich(
+            TextSpan(
+              style: TextStyle(fontSize: 11.5, color: kMuted, height: 1.4),
+              children: [
+                const TextSpan(text: '我已阅读并同意'),
+                TextSpan(
+                  text: '《用户协议》',
+                  style: TextStyle(
+                      color: kPrimary, decoration: TextDecoration.underline),
+                  recognizer: _termsTap,
+                ),
+                const TextSpan(text: '和'),
+                TextSpan(
+                  text: '《隐私政策》',
+                  style: TextStyle(
+                      color: kPrimary, decoration: TextDecoration.underline),
+                  recognizer: _privacyTap,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _field({
     required TextEditingController controller,
     required String label,
     required String hint,
     TextInputAction? inputAction,
+    int? maxRunes,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -174,9 +269,25 @@ class _LoginPageState extends State<LoginPage> {
         TextField(
           controller: controller,
           textInputAction: inputAction,
+          onChanged: maxRunes == null ? null : (_) => setState(() {}),
           style: TextStyle(fontSize: 15, color: kInk),
           decoration: _deco(hint),
         ),
+        if (maxRunes != null) ...[
+          const SizedBox(height: 3),
+          Align(
+            alignment: Alignment.centerRight,
+            child: Text(
+              '${controller.text.trim().runes.length}/$maxRunes',
+              style: TextStyle(
+                fontSize: 10.5,
+                color: controller.text.trim().runes.length > maxRunes
+                    ? kRed
+                    : kN4,
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }

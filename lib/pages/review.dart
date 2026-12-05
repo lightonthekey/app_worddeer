@@ -5,6 +5,7 @@ import '../bank.dart';
 import '../progress.dart';
 import '../ui.dart';
 import 'session.dart';
+import 'word_detail.dart';
 
 class ReviewPage extends StatelessWidget {
   const ReviewPage({super.key});
@@ -116,7 +117,7 @@ class ReviewPage extends StatelessWidget {
               ),
             )
           else
-            ...wrong.map((w) => _wordTile(w, p)),
+            ...wrong.map((w) => _wordTile(context, w, p)),
           if (due.isNotEmpty) ...[
             const SizedBox(height: 24),
             Row(
@@ -132,7 +133,7 @@ class ReviewPage extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 12),
-            ...due.take(30).map((w) => _wordTile(w, p)),
+            ...due.take(30).map((w) => _wordTile(context, w, p)),
             // 只渲染前 30 条，剩下的要说清楚还在队列里，
             // 否则「排队中 100 个」和列表里 30 条对不上，像丢数据
             if (due.length > 30)
@@ -147,61 +148,68 @@ class ReviewPage extends StatelessWidget {
     );
   }
 
-  Widget _wordTile(Word w, Progress p) {
+  Widget _wordTile(BuildContext context, Word w, Progress p) {
     final st = p.states[w.en];
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: kCard,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: kLine),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      // 点整行看详情（右耳喇叭仍是"只播声音"）
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => WordDetailPage(word: w)),
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Text(w.en,
-                        style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: kInk)),
-                    const SizedBox(width: 6),
-                    if (w.phUs.isNotEmpty)
-                      Text(w.phUs,
-                          style: TextStyle(fontSize: 11, color: kMuted)),
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text(w.zh,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, color: kMuted)),
-              ],
-            ),
-          ),
-          if (st != null && st.wrong > 0)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-              decoration: BoxDecoration(
-                color: kRed.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(20),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: kCard,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: kLine),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(w.en,
+                          style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: kInk)),
+                      const SizedBox(width: 6),
+                      if (w.phUs.isNotEmpty)
+                        Text(w.phUs,
+                            style: TextStyle(fontSize: 11, color: kMuted)),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(w.zh,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: kMuted)),
+                ],
               ),
-              child: Text('错${st.wrong}',
-                  style: const TextStyle(fontSize: 10, color: kRed)),
             ),
-          IconButton(
-            onPressed: () => Voice.say(w.en),
-            tooltip: '播放「${w.en}」发音',
-            icon: Icon(Icons.volume_up_rounded, size: 18, color: kPrimary),
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-          ),
-        ],
+            if (st != null && st.wrong > 0)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: kRed.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text('错${st.wrong}',
+                    style: const TextStyle(fontSize: 10, color: kRed)),
+              ),
+            IconButton(
+              onPressed: () => Voice.say(w.en),
+              tooltip: '播放「${w.en}」发音',
+              icon: Icon(Icons.volume_up_rounded, size: 18, color: kPrimary),
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+            ),
+          ],
+        ),
       ),
     );
   }

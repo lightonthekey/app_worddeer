@@ -91,6 +91,12 @@ class EngApp extends StatelessWidget {
         theme: buildTheme(AppTheme.I.lightPal),
         darkTheme: buildTheme(AppTheme.I.darkPal),
         themeMode: AppTheme.I.flutterThemeMode,
+        // 全局字号「大一号」：一处生效，所有路由和弹层都跟着放大
+        builder: (context, child) => MediaQuery.withClampedTextScaling(
+          minScaleFactor: kTextScale,
+          maxScaleFactor: kTextScaleMax,
+          child: child!,
+        ),
         home: const Shell(),
       ),
     );

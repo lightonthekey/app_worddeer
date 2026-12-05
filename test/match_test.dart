@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:app_worddeer/app_settings.dart';
 import 'package:app_worddeer/bank.dart';
 import 'package:app_worddeer/pages/match.dart';
 
@@ -248,9 +250,14 @@ void main() {
       got.add(await _playOne(tester, settle: 900));
     }
 
-    // 自动跟到最右：一屏 3 格，露出来的是最后三个
-    expect(_shelfWords(tester), ['w${got[2]}', 'w${got[3]}', 'w${got[4]}'],
+    // 自动跟到最右：一屏 3 个整格，左边再露出前一格的一小条
+    // （露出 1/5 是刻意的，让用户知道这排能往左滑）
+    final seen = _shelfWords(tester);
+    expect(seen.sublist(seen.length - 3),
+        ['w${got[2]}', 'w${got[3]}', 'w${got[4]}'],
         reason: '新词落位后轨道该跟到最右');
+    expect(seen.length, greaterThanOrEqualTo(4),
+        reason: '左边缘要露出前一格的一点，否则看着像静态表格');
 
     // 往回拖：最早那个还在（没被挤掉），只是滑到视口外了
     await tester.drag(
@@ -318,10 +325,52 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
 
     expect(find.text('本关完成'), findsOneWidget);
-    expect(find.text('10'), findsWidgets);
-    expect(find.text('一次全对，整关满星'), findsOneWidget);
+    expect(find.textContaining('一次全对'), findsOneWidget,
+        reason: '结算只在底部留一行成绩');
+    // 弹层彻底不做了
+    expect(find.text('再来一局'), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('结算动画放完自动退回上一页，不用手动点', (tester) async {
+    bool? result;
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (c) => Scaffold(
+          body: Center(
+            child: TextButton(
+              onPressed: () async {
+                result = await Navigator.of(c).push<bool>(MaterialPageRoute(
+                  builder: (_) => MatchPage(
+                    words: List.generate(4, _w),
+                    title: 'U1 学习关',
+                    scene: MatchScene.level,
+                  ),
+                ));
+              },
+              child: const Text('开始'),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('开始'));
+    await tester.pumpAndSettle();
+
+    for (var k = 0; k < 4; k++) {
+      await _playOne(tester, settle: 900);
+    }
+
+    // 收尾动画期间还留在牌桌上，能看到「本关完成」
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('本关完成'), findsOneWidget);
+
+    // 1.6s 之后自己退回，并把「通关」回传给上一页
+    await tester.pump(const Duration(milliseconds: 900));
+    await tester.pumpAndSettle();
+    expect(find.text('开始'), findsOneWidget, reason: '应自动退回主界面');
+    expect(result, isTrue, reason: '退回时要带上通关结果');
   });
 
   testWidgets('主题场景：玩法一致，结算文案是「主题完成」', (tester) async {
@@ -334,7 +383,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
 
     expect(find.text('主题完成'), findsOneWidget);
-    expect(find.text('一次全对，直接满星拿下这个主题'), findsOneWidget);
+    expect(find.textContaining('一次全对'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
   });
@@ -350,6 +399,48 @@ void main() {
 
     expect(find.text('本关完成'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  // 回归：释义特别长时，卡片曾经因为"量出来两行、实际排三行"被判溢出（红黑条纹）。
+  // 现在卡片高度由内容自己撑开，副文字最多两行 + 省略号。
+  testWidgets('长释义：卡片不溢出，副文字最多两行', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(414, 736));
+    const longDetail =
+        'v.咬, 咬伤, 咬钩, 开始产生不良影响 n.咬的动作, 咬合方式, 一小口食物, 少量食物, 咬伤, 浓郁风味, 刺骨的寒冷, 效力, 咬钩';
+    await tester.pumpWidget(MaterialApp(
+      home: MatchPage(
+        words: [
+          for (var i = 0; i < 8; i++)
+            Word(
+              en: 'bite$i',
+              zh: '咬$i',
+              detail: longDetail,
+              phUs: '[baɪt]',
+              phUk: '',
+              lv: 1,
+              cefr: const [],
+              topic: const [],
+            ),
+        ],
+        title: 'U1 学习关',
+      ),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+
+    expect(tester.takeException(), isNull, reason: '长释义不该把卡片撑破');
+
+    final subs = tester
+        .widgetList<Text>(find.byType(Text))
+        .where((t) => (t.data ?? '').startsWith('v.咬'));
+    expect(subs, isNotEmpty);
+    for (final t in subs) {
+      expect(t.maxLines, isNotNull);
+      expect(t.maxLines!, lessThanOrEqualTo(2), reason: '释义最多两行，第三行用省略号');
+    }
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.binding.setSurfaceSize(null);
   });
 
   testWidgets('小屏（320×568）不溢出', (tester) async {
@@ -376,5 +467,85 @@ void main() {
     expect(f.length, 14);
     f.advanceFrames(600);
     expect(f.length, 0);
+  });
+
+  testWidgets('巩固台：词满 3 个以上时，左边缘要露出前一格的一小条', (tester) async {
+    await _mount(tester, n: 12);
+
+    final got = <int>[];
+    for (var k = 0; k < 4; k++) {
+      got.add(await _playOne(tester, settle: 900));
+    }
+    // 跟拍滚动可能补滚一次（懒加载的 maxScrollExtent 是估算值），等它停稳
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    final shelf = tester.getRect(find.byKey(const ValueKey('shelf')));
+    // 台子内壁：Container 的 padding 是 6
+    final innerLeft = shelf.left + 6;
+    // 能滑时的槽宽：内宽扣掉 3 个 gap，按 3.2 格摊
+    final slotW = (shelf.width - 12 - 18) / 3.2;
+
+    // 第 1 个词被推到视口左边外面，只露一截 —— 这就是"能往左滑"的暗示
+    final first = tester.getRect(find.text('w${got[0]}'));
+    expect(first.left, lessThan(innerLeft),
+        reason: '左边缘该露出前一格的一部分，否则看着像静态表格');
+    // 露出的宽度是槽宽的一小截（设计上 1/5；滚动到位有空隙，留宽容差）
+    expect(innerLeft - first.left, greaterThan(slotW * .08),
+        reason: '至少要露出一点，才看得出能往左滑');
+    expect(innerLeft - first.left, lessThan(slotW * .45),
+        reason: '不能露出大半格，那样前排就残缺了');
+
+    // 后 3 个是完整可见的，右端齐平
+    final last = tester.getRect(find.text('w${got[3]}'));
+    expect(last.right, lessThanOrEqualTo(shelf.right + 1));
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('牌面字体读设置：改字号/字重，卡片（含中文卡）立刻跟着变', (tester) async {
+    // 没有 mock 的 prefs 会让 getInstance 卡在平台通道上（testWidgets 里不会自己回包）
+    SharedPreferences.setMockInitialValues({});
+    await AppSettings.I.resetGameType();
+    await _mount(tester);
+
+    // 卡里第 0 个 Text 是主文字（单词/词），第 1 个是音标/释义
+    // 中文列的词是打乱的，不能按内容找，只能按顺序取
+    Text cardText(bool en, [int i = 0]) => tester
+        .widgetList<Text>(find.descendant(
+          of: find.byKey(ValueKey(en ? 'en0' : 'zh0')),
+          matching: find.byType(Text),
+        ))
+        .elementAt(i);
+
+    expect(cardText(true).style!.fontSize, AppSettings.kDefEnSize);
+    expect(cardText(true).style!.fontWeight, FontWeight.w500);
+    expect(cardText(false).style!.fontSize, AppSettings.kDefZhSize);
+
+    await AppSettings.I.setGameType(
+      enSize: 22,
+      zhSize: 20,
+      phSize: 14,
+      deSize: 13,
+      mainWeight: 700,
+      subWeight: 600,
+    );
+    await tester.pump();
+
+    // 不退出重进也要立刻变：MatchPage 监听了 AppSettings
+    expect(cardText(true).style!.fontSize, 22);
+    expect(cardText(true).style!.fontWeight, FontWeight.w700);
+    expect(cardText(false).style!.fontSize, 20);
+    expect(cardText(false).style!.fontWeight, FontWeight.w700);
+
+    // 音标 / 释义用的是另一组字号
+    expect(cardText(true, 1).style!.fontSize, 14);
+    expect(cardText(true, 1).style!.fontWeight, FontWeight.w600);
+    expect(cardText(false, 1).style!.fontSize, 13);
+
+    await AppSettings.I.resetGameType();
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox());
   });
 }

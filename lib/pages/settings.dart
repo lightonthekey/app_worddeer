@@ -164,6 +164,76 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
                 onTap: () => AppSettings.I.setHaptic(!AppSettings.I.haptic),
               ),
+              _row(
+                icon: Icons.music_note_rounded,
+                label: '游戏音效',
+                value: '',
+                trailing: Switch(
+                  value: AppSettings.I.sfx,
+                  activeThumbColor: Colors.white,
+                  activeTrackColor: kPrimary,
+                  trackOutlineColor:
+                      WidgetStatePropertyAll(Colors.transparent),
+                  onChanged: (v) => AppSettings.I.setSfx(v),
+                ),
+                onTap: () => AppSettings.I.setSfx(!AppSettings.I.sfx),
+              ),
+            ]),
+            const SizedBox(height: 20),
+
+            // ------------------------------------------- 游戏页字体（临时调试）
+            // 这一块是给「在手机上试字体」用的，定稿后把最终值写进
+            // AppSettings 的默认常量（kDefEnSize 等），再把这段 UI 删掉。
+            _section('游戏页字体 · 临时'),
+            Padding(
+              padding: const EdgeInsets.only(left: 2, bottom: 8),
+              child: Text(
+                '只影响配对棋盘的牌面。改完进游戏立即生效，定稿后按截图写死。',
+                style: TextStyle(fontSize: 11.5, color: kN4, height: 1.5),
+              ),
+            ),
+            _card([
+              _typoTuner(
+                label: '单词 / 翻译',
+                sampleEn: 'apple',
+                sampleZh: '苹果；苹果树',
+                sizeEn: AppSettings.I.gameEnSize,
+                sizeZh: AppSettings.I.gameZhSize,
+                minEn: 14,
+                maxEn: 26,
+                minZh: 12,
+                maxZh: 24,
+                weight: AppSettings.I.gameMainWeight,
+                onEnSize: (v) => AppSettings.I.setGameType(enSize: v),
+                onZhSize: (v) => AppSettings.I.setGameType(zhSize: v),
+                onWeight: (v) => AppSettings.I.setGameType(mainWeight: v),
+              ),
+              _typoTuner(
+                label: '音标 / 释义',
+                sampleEn: '[ˈæpl]',
+                sampleZh: 'n.苹果；苹果树',
+                sizeEn: AppSettings.I.gamePhSize,
+                sizeZh: AppSettings.I.gameDeSize,
+                minEn: 9,
+                maxEn: 18,
+                minZh: 9,
+                maxZh: 18,
+                weight: AppSettings.I.gameSubWeight,
+                onEnSize: (v) => AppSettings.I.setGameType(phSize: v),
+                onZhSize: (v) => AppSettings.I.setGameType(deSize: v),
+                onWeight: (v) => AppSettings.I.setGameType(subWeight: v),
+              ),
+              _row(
+                icon: Icons.settings_backup_restore_rounded,
+                label: '恢复默认字体',
+                value: AppSettings.I.gameTypeIsDefault
+                    ? '当前即默认'
+                    : '19 / 17 · 12.5 / 12',
+                onTap: () async {
+                  await AppSettings.I.resetGameType();
+                  _toast('已恢复默认字体');
+                },
+              ),
             ]),
             const SizedBox(height: 20),
 
@@ -283,6 +353,159 @@ class _SettingsPageState extends State<SettingsPage> {
         ]),
       );
 
+  /// 牌面字体的临时调节块：标题 + 按当前设置真实渲染的预览 + 两条字号滑杆 + 字重胶囊。
+  ///
+  /// 预览用的是**和牌面同一套参数**（字号 / 字重），所以在设置页看到的粗细
+  /// 就是进游戏后看到的粗细。英文、中文各自一条滑杆：中文想和单词一样大时，
+  /// 用「基准字号 + 固定偏移」是调不出来的。
+  Widget _typoTuner({
+    required String label,
+    required String sampleEn,
+    required String sampleZh,
+    required double sizeEn,
+    required double sizeZh,
+    required double minEn,
+    required double maxEn,
+    required double minZh,
+    required double maxZh,
+    required int weight,
+    required ValueChanged<double> onEnSize,
+    required ValueChanged<double> onZhSize,
+    required ValueChanged<int> onWeight,
+  }) {
+    final fw = AppSettings.weightOf(weight);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 13, 14, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(label,
+                  style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: kInk)),
+              const Spacer(),
+              Text('w$weight',
+                  style: TextStyle(fontSize: 12, color: kN4)),
+            ],
+          ),
+          const SizedBox(height: 9),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(
+              color: kBg,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: kLine),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text(sampleEn,
+                    style: TextStyle(
+                        fontSize: sizeEn,
+                        fontWeight: fw,
+                        height: 1.15,
+                        color: kInk)),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(sampleZh,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: sizeZh,
+                          fontWeight: fw,
+                          height: 1.15,
+                          color: kMuted)),
+                ),
+              ],
+            ),
+          ),
+          _sizeSlider('英文', sizeEn, minEn, maxEn, onEnSize),
+          _sizeSlider('中文', sizeZh, minZh, maxZh, onZhSize),
+          const SizedBox(height: 2),
+          Wrap(
+            spacing: 5,
+            runSpacing: 5,
+            children: [
+              for (final wv in const [300, 400, 500, 600, 700, 800])
+                _weightChip(wv, wv == weight, () => onWeight(wv)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 一条字号滑杆：左侧「英文/中文」，右侧当前值
+  Widget _sizeSlider(String name, double v, double min, double max,
+      ValueChanged<double> onChanged) {
+    return Row(
+      children: [
+        SizedBox(
+          width: 30,
+          child: Text(name,
+              style: TextStyle(fontSize: 11.5, color: kN4)),
+        ),
+        Expanded(
+          child: SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              trackHeight: 3,
+              activeTrackColor: kPrimary,
+              inactiveTrackColor: kN2,
+              thumbColor: kPrimary,
+              overlayColor: kPrimary.withValues(alpha: .12),
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6.5),
+              overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+              showValueIndicator: ShowValueIndicator.never,
+            ),
+            child: SizedBox(
+              height: 34,
+              child: Slider(
+                value: v.clamp(min, max),
+                min: min,
+                max: max,
+                divisions: ((max - min) * 2).round(),
+                onChanged: onChanged,
+              ),
+            ),
+          ),
+        ),
+        SizedBox(
+          width: 34,
+          child: Text(v.toStringAsFixed(1),
+              textAlign: TextAlign.right,
+              style: TextStyle(fontSize: 11.5, color: kN4)),
+        ),
+      ],
+    );
+  }
+
+  /// 字重胶囊：数字本身就用对应字重画，选之前先看见粗细
+  Widget _weightChip(int v, bool on, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        decoration: BoxDecoration(
+          color: on ? kPrimary.withValues(alpha: .10) : kBg,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+              color: on ? kPrimary.withValues(alpha: .45) : kLine),
+        ),
+        child: Text('w$v',
+            style: TextStyle(
+                fontSize: 11,
+                fontWeight: AppSettings.weightOf(v),
+                color: on ? kPrimary : kN4)),
+      ),
+    );
+  }
+
   Widget _row({
     required IconData icon,
     required String label,
@@ -291,8 +514,7 @@ class _SettingsPageState extends State<SettingsPage> {
     bool busy = false,
     Widget? trailing,
     VoidCallback? onTap,
-  }) {
-    return InkWell(
+  }) {    return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(14),
       child: Padding(

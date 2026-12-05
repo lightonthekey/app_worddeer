@@ -5,9 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_settings.dart';
+import '../audio.dart';
 import '../bank.dart';
+import '../sfx.dart';
 import '../ui.dart';
 import '../confetti.dart';
+import 'word_detail.dart';
 
 /// 4 对 4 配对棋盘 —— design/game-v2.html 的 Flutter 版。
 ///
@@ -32,6 +35,33 @@ import '../confetti.dart';
 // ---------------------------------------------------------------- 视觉常量
 
 const int kPairs = 4; // 棋盘行数（原型从 5 行收到 4 行，给巩固台腾位置）
+
+/// 单张卡片的高度下限。原来是 4 行 Expanded 撑满全屏（真机上约 150dp），
+/// 从第一行点到最后一行拇指要跨过大半个屏幕，连打几十次手腕就酸。
+///
+/// 现在高度**由卡片内容自己撑开**（不再预先量字算死高度）：一行单词 +
+/// 最多两行副文字（音标 / 释义）。释义短、音标短的牌就矮（下限 58dp），
+/// 长释义的牌高出去一截 —— 左右两列各流各的、长短不一，不是四行对齐的表格。
+///
+/// 之前是"先用 TextPainter 算出行数再定死高度"，但真实字体折行偶尔比
+/// 量出来的多一行，卡片就会被判溢出（那条红黑条纹）。改成自然高度之后，
+/// 尺寸由真实布局决定，这一整类问题都不可能再出现。
+const double _cardMinH = 58;
+
+/// 副文字最多几行。第三行放不下就收成两行 + 省略号（原来允许三行，
+/// 长释义挤成密不透风的一小坨，还不如干脆截断）。
+const int _subMaxLines = 2;
+
+/// 卡片之间的纵向间距。12 又显得太散（一行行分得太开，扫视要多跳一截），
+/// 收到 7 —— 比最早的 8 还紧一点，但卡片自身上下 padding 加厚了，
+/// 视觉上"牌与牌"的间隙反而更清楚。
+const double _cardGap = 7;
+
+/// 屏幕高度富余时行距最多拉到多少（再大就散了）
+const double _cardGapMax = 14;
+
+/// 两列卡片之间的横向间距（和纵向一致，看起来才是同一个节奏）
+const double _colGap = 12;
 
 Color get _bg => kN1;
 Color get _line => kN1;
@@ -157,6 +187,9 @@ class _MatchPageState extends State<MatchPage> with TickerProviderStateMixin {
   Duration _elapsed = Duration.zero;
   Timer? _clock;
 
+  /// 结算动画放完自动退回主界面的定时器（进下一关）
+  Timer? _exitTimer;
+
   String _ftA = '先点左边英文，再点右边对应的中文';
   String _ftEm = '';
   String _ftB = '';
@@ -174,13 +207,25 @@ class _MatchPageState extends State<MatchPage> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     _start();
+    // 设置页调牌面字体时，这一局如果还开着也要立刻变（不用退出重进）
+    AppSettings.I.addListener(_onTypoChanged);
     if (widget.autoDemo > 0) {
-      _autoLeft = widget.autoDemo == 3 ? 3 : 1;
+      // 3 = 连打三对（老模式）；6 = 连打五对，专门用来截「巩固台左边缘露出」
+      // 那一下（要超过 3 个词槽宽才会切窄槽）
+      _autoLeft = switch (widget.autoDemo) {
+        3 => 3,
+        6 => 5,
+        _ => 1,
+      };
       Future<void>.delayed(const Duration(milliseconds: 400), _autoStep);
     }
   }
 
   int _autoLeft = 0;
+
+  void _onTypoChanged() {
+    if (mounted) setState(() {});
+  }
 
   void _autoStep() {
     if (!mounted || _over) return;
@@ -209,8 +254,10 @@ class _MatchPageState extends State<MatchPage> with TickerProviderStateMixin {
   @override
   void dispose() {
     _over = true;
+    AppSettings.I.removeListener(_onTypoChanged);
     _clock?.cancel();
     _cheerTimer?.cancel();
+    _exitTimer?.cancel();
     for (final t in _shelfTimers) {
       t.cancel();
     }
@@ -231,6 +278,7 @@ class _MatchPageState extends State<MatchPage> with TickerProviderStateMixin {
     // 还在飞的克隆卡会继续飞向旧槽位，巩固台的高亮定时器也会一局局累积。
     _round++;
     _cheerTimer?.cancel();
+    _exitTimer?.cancel();
     for (final t in _shelfTimers) {
       t.cancel();
     }
@@ -322,6 +370,9 @@ class _MatchPageState extends State<MatchPage> with TickerProviderStateMixin {
         _selEn = i;
         _en[i].sel = true;
       });
+      // 点到英文就出声：配对游戏里没有别的地方能听发音，
+      // 边配边读一遍，音和形才对得上（连点两个会打断上一个，Voice 自己处理）
+      Voice.say(c.w!.en);
     } else {
       if (_selZh == i) {
         setState(() => _zh[i].sel = false);
@@ -566,13 +617,38 @@ class _MatchPageState extends State<MatchPage> with TickerProviderStateMixin {
   void _finish() {
     _over = true;
     _clock?.cancel();
-    setState(() {});
+    Sfx.finish();
+
+    final theme = widget.scene == MatchScene.theme;
+    final acc = _total == 0 ? 0 : (_firstTry * 100 / _total).round();
+    // 结算不再弹窗：顶部飘一行「本关完成」，脚下把成绩写成一句提示，
+    // 纸屑放完直接回主页、定位到下一关。弹窗会把「再来一局 / 完成」
+    // 塞到拇指正上方，连闯几关时每关都要多点一下，反倒拖慢节奏。
+    _showCheer(theme ? '主题完成' : '本关完成', big: true);
+    _setHint(
+      _wrong.isEmpty
+          ? '一次全对 · 用时 ${_durationText()}'
+          : '用时 ${_durationText()} · 一次选对 $acc%',
+      kind: _FtKind.ok,
+    );
+
     for (var i = 0; i < 3; i++) {
       Future<void>.delayed(Duration(milliseconds: i * 110), () {
         if (!mounted) return;
         _field.burstAt(Offset(60.0 + i * 130, 120), n: 30, boost: 1.4);
       });
     }
+
+    // 纸屑 1.6s 基本落定，正好把这一屏的「完成感」看完就走。
+    // 只 pop 一次：用户中途自己返回时 _exitTimer 会被 dispose 取消。
+    _exitTimer?.cancel();
+    _exitTimer = Timer(const Duration(milliseconds: 1600), () {
+      if (!mounted) return;
+      final nav = Navigator.of(context);
+      // 作为根页面挂载时（预览 / 测试）没有上一页，留在原地不报错
+      if (!nav.canPop()) return;
+      nav.pop(true);
+    });
   }
 
   // ------------------------------------------------------------ 巩固台
@@ -586,6 +662,17 @@ class _MatchPageState extends State<MatchPage> with TickerProviderStateMixin {
   }
 
   void _enqueueShelf(Word w) => _landOnShelf(w);
+
+  /// 从巩固台点进单词详情。看详情的时间不算本关用时，
+  /// 否则中途查两个词，结算页的「用时」会莫名其妙变大。
+  Future<void> _openWord(Word w) async {
+    final at = DateTime.now();
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => WordDetailPage(word: w)),
+    );
+    if (!mounted) return;
+    _t0 = _t0.add(DateTime.now().difference(at));
+  }
 
   void _landOnShelf(Word w) {
     if (!mounted || _over) return;
@@ -688,10 +775,9 @@ class _MatchPageState extends State<MatchPage> with TickerProviderStateMixin {
   }
 
   void _beep() {
-    // 音效用系统点击声（WebAudio 那套没法直接搬过来），失败不影响玩法
-    try {
-      SystemSound.play(SystemSoundType.click);
-    } catch (_) {}
+    // 配对成功：合成的「叮—咚」双音（assets/sounds/success.wav）。
+    // 原来是 SystemSound.click —— 那声"嗒"像键盘按键，连打十几对又单调又廉价。
+    Sfx.success();
   }
 
   String _clockText() {
@@ -713,7 +799,9 @@ class _MatchPageState extends State<MatchPage> with TickerProviderStateMixin {
     return Scaffold(
       backgroundColor: _bg,
       body: SafeArea(
-        bottom: false,
+        // 底部要算上 Home 指示条/导航栏：牌桌本身已经留了休息区，
+        // 但提示文字不能压在系统手势条上
+        bottom: true,
         child: LayoutBuilder(
           builder: (context, box) => Stack(
             key: _stackKey,
@@ -723,7 +811,6 @@ class _MatchPageState extends State<MatchPage> with TickerProviderStateMixin {
                   _top(),
                   _shelfBar(),
                   Expanded(child: _desk()),
-                  _foot(),
                 ],
               ),
               // 纸屑层盖在牌桌上，不挡点击
@@ -749,7 +836,6 @@ class _MatchPageState extends State<MatchPage> with TickerProviderStateMixin {
                 top: box.maxHeight * .245 - 10,
                 child: IgnorePointer(child: _cheerWidget()),
               ),
-              if (_finished) _sheet(),
             ],
           ),
         ),
@@ -978,8 +1064,17 @@ class _MatchPageState extends State<MatchPage> with TickerProviderStateMixin {
         child: LayoutBuilder(
           builder: (context, box) {
             const gap = 6.0;
-            // 槽宽跟着台子宽度走：一屏正好 3 格铺满，右边不留灰缝
-            final w = (box.maxWidth - gap * 2) / 3;
+            // 能滑的时候，一屏是「3 个整格 + 左边前一格露出 1/5」；
+            // 词还少（≤3 个）时压根不用滑，就老老实实 3 格铺满。
+            //
+            // 原来只有铺满这一种算宽度，一排严丝合缝，看着像个静态表格，
+            // 没人知道能往左滑。词多到第 4 个以后切到窄槽，滚到末尾时
+            // 左边缘天然露出一小条邻居卡（0.2w，不用另插占位项）。
+            const peek = .2;
+            final scrollable = _shelf.length > 3;
+            final w = scrollable
+                ? (box.maxWidth - gap * 3) / (3 + peek)
+                : (box.maxWidth - gap * 2) / 3;
             return ScrollConfiguration(
               // 桌面端默认会给可滚动区域画滚动条，这里整个关掉
               behavior: _NoBarScrollBehavior(),
@@ -999,14 +1094,23 @@ class _MatchPageState extends State<MatchPage> with TickerProviderStateMixin {
                   separatorBuilder: (_, _) => SizedBox(width: gap),
                   itemBuilder: (context, i) {
                     final it = i < _shelf.length ? _shelf[i] : null;
+                    final slot = _shelfSlot(
+                      it,
+                      // 空态第一格上印台子的名字，卡片被词填上就没了
+                      placeholder: i == 0 && _shelf.isEmpty,
+                      pop: it != null && it.fresh,
+                    );
                     return SizedBox(
                       width: w,
-                      child: _shelfSlot(
-                        it,
-                        // 空态第一格上印台子的名字，卡片被词填上就没了
-                        placeholder: i == 0 && _shelf.isEmpty,
-                        pop: it != null && it.fresh,
-                      ),
+                      // 台子里的词格可以直接点开详情：刚配对的词想看看意思/听发音，
+                      // 不用退出去到词典里再搜一遍
+                      child: it == null
+                          ? slot
+                          : GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => _openWord(it.w),
+                              child: slot,
+                            ),
                     );
                   },
                 ),
@@ -1047,7 +1151,7 @@ class _MatchPageState extends State<MatchPage> with TickerProviderStateMixin {
               style: (Theme.of(context).textTheme.bodyMedium ?? TextStyle())
                     .merge(TextStyle(
                     fontSize: fresh ? 15 : 12.5,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                     height: 1.15,
                     color: fresh ? _okInk : _ink,
                   )),
@@ -1128,7 +1232,7 @@ class _MatchPageState extends State<MatchPage> with TickerProviderStateMixin {
           Positioned(
             top: 3,
             right: 4,
-            child: Text('✓', style: TextStyle(fontSize: 9, color: _okColor)),
+            child: Text('✓', style: TextStyle(fontSize: 10, color: _okColor)),
           ),
       ],
     );
@@ -1136,42 +1240,188 @@ class _MatchPageState extends State<MatchPage> with TickerProviderStateMixin {
 
   // ------------------------------------------------------------ 牌桌
 
+  /// 卡片里主文字（英文 / 中文词）的样式。**量高度和真正渲染必须共用这套**，
+  /// 否则量出来的行高和画出来对不上，牌面就会裁掉一行。
+  ///
+  /// 字号 / 字重来自 [AppSettings.I]（设置页的临时调试项），默认 19 / w500：
+  /// w600 在中文字体里没有对应字面，会落到 w700 的字形上，看起来就是"加粗"。
+  TextStyle _mainStyle(bool isEn, {Color? color}) => TextStyle(
+        fontSize: isEn ? AppSettings.I.gameEnSize : AppSettings.I.gameZhSize,
+        fontWeight: AppSettings.weightOf(AppSettings.I.gameMainWeight),
+        letterSpacing: .1,
+        height: 1.15,
+        color: color,
+      );
+
+  /// 副文字（英文卡是音标、中文卡是释义）。
+  TextStyle _subStyle(bool isEn, {Color? color}) => TextStyle(
+        fontSize: isEn ? AppSettings.I.gamePhSize : AppSettings.I.gameDeSize,
+        fontWeight: AppSettings.weightOf(AppSettings.I.gameSubWeight),
+        height: 1.3,
+        color: color,
+      );
+
+  /// 量一段文字在 [width] 宽、最多 [maxLines] 行时占多高（含全局字号缩放）
+  /// [Text] 会把 style 合并到主题的 bodyMedium 上再排（字号之外还带着
+  /// letterSpacing / fontFamily），量高度时也必须走同一条合并，否则量出来的
+  /// 行数和真正排出来的差一行，牌就会被裁掉一截。
+  TextStyle _merged(TextStyle style) =>
+      (Theme.of(context).textTheme.bodyMedium ?? const TextStyle()).merge(style);
+
+  double _textH(String text, TextStyle style, double width, int maxLines) {
+    final tp = TextPainter(
+      text: TextSpan(text: text, style: _merged(style)),
+      maxLines: maxLines,
+      textAlign: TextAlign.center,
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout(maxWidth: width);
+    return tp.height;
+  }
+
+  /// 单行文字的高度。**不依赖内容**：一行就是一行，不管里面写了什么、
+  /// 会不会折行。用它算"最多能占多高"，就不会再被折行数算错坑到。
+  double _lineH(TextStyle style) => _textH('字Ay', style, 4000, 1);
+
+  /// 一张牌**最多**能占多高：一行单词 + 至多 [subLines] 行副文字。
+  ///
+  /// 这是个上限而不是预估值 —— 卡片本身是按内容自然撑开的（见 [_column]），
+  /// 所以真实高度一定不超过它。用它判断"整盘放不放得下"，最多是略显保守，
+  /// 绝不会算出"放得下"却实际放不下。
+  double _cardMaxH(_Card c, bool isEn, double textW, int subLines, double floorH) {
+    final w = c.w;
+    if (w == null) return floorH;
+    final sub = isEn ? w.phUs : w.detail;
+    final mainH = _textH(isEn ? w.en : w.zh, _mainStyle(isEn), textW, 1);
+    final subH = sub.isEmpty ? 0.0 : 3 + subLines * _lineH(_subStyle(isEn));
+    // 上下内边距 12×2 = 24，边框 1.5×2 = 3，再留 6 给行距取整/hinting
+    return math.max(floorH, mainH + subH + 33);
+  }
+
+  /// 一整列的"最多高度"
+  double _colMaxH(bool isEn, int subLines, double textW, double floorH, double gap) {
+    final cards = isEn ? _en : _zh;
+    var sum = 0.0;
+    for (var i = 0; i < kPairs; i++) {
+      sum += _cardMaxH(cards[i], isEn, textW, subLines, floorH);
+    }
+    return sum + gap * (kPairs - 1);
+  }
+
   Widget _desk() {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(18, 14, 18, 6),
-      child: Column(
-        key: ValueKey('desk'),
-        children: [
-          for (var i = 0; i < kPairs; i++)
-            Expanded(
-              child: Padding(
-                padding: EdgeInsets.only(top: i == 0 ? 0 : 10),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+    return LayoutBuilder(
+      builder: (context, box) {
+        const topPad = 10.0;
+        // 底部提示现在跟着牌桌走（不再钉在屏幕最底边），算高度时把它一起扣掉
+        const footH = 44.0;
+        const padX = 16.0;
+        // 注意扣掉 Padding 的上内边距，否则算出来的高度正好把 Column 撑破
+        final inner = math.max(0.0, box.maxHeight - topPad);
+        final usable = math.max(0.0, inner - footH);
+
+        // 牌面上真正能排字的宽度：总宽 - 左右内边距 - 两列之间的空隙，
+        // 再减掉卡片自身的水平内边距 9×2 与边框 1.5×2
+        final cardW = (box.maxWidth - padX * 2 - _colGap) / 2;
+        final textW = math.max(24.0, cardW - 21);
+
+        final floorH = math.min(
+          _cardMinH,
+          math.max(44.0, (usable - _cardGap * (kPairs - 1)) / kPairs),
+        );
+
+        // 正常是两行副文字；屏幕特别矮（横屏 / 小屏）时先收成一行，
+        // 保证整盘一定放得进这一屏 —— 宁可少一行释义，也不能溢出。
+        var enL = _subMaxLines, zhL = _subMaxLines;
+        var gap = _cardGap;
+        late double estEn, estZh;
+        while (true) {
+          estEn = _colMaxH(true, enL, textW, floorH, gap);
+          estZh = _colMaxH(false, zhL, textW, floorH, gap);
+          if (math.max(estEn, estZh) <= usable || (enL <= 1 && zhL <= 1)) break;
+          if (zhL > 1) {
+            zhL--;
+          } else {
+            enL--;
+          }
+        }
+
+        // 屏幕高、牌又矮的时候，把富余高度的一小部分还给行距（最多 20dp）：
+        // 牌与牌之间松一点，比底下空一大块自然。剩下的仍留给拇指。
+        final spare = usable - math.max(estEn, estZh);
+        if (spare > 48) {
+          gap = math.min(_cardGapMax, _cardGap + spare * .18);
+          estEn = _colMaxH(true, enL, textW, floorH, gap);
+          estZh = _colMaxH(false, zhL, textW, floorH, gap);
+        }
+
+        final extra = math.max(0.0, usable - math.max(estEn, estZh));
+        // 牌桌整体往下压一段（不是贴着巩固台、底下空一大片的"没铺满"）。
+        // 剩下的仍留给底部：拇指停在那一带，不用一直悬着。
+        final topGap = math.min(extra * .45, 72.0);
+
+        // 兜底：正常尺寸下内容一定放得进这一屏（上面已经按行数收过），
+        // 只有 4.7 寸这类特别矮的屏幕才会多出十来像素。用可滚动容器兜住，
+        // 多出来的部分能滑到，而不是画一条红黑相间的溢出条。
+        return SingleChildScrollView(
+          physics: const ClampingScrollPhysics(),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(padX, topPad, padX, 0),
+            child: Column(
+              key: const ValueKey('desk'),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(height: topGap),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: KeyedSubtree(
-                        key: ValueKey('en$i'),
-                        child: _cardView(_en[i], i, true),
-                      ),
-                    ),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: KeyedSubtree(
-                        key: ValueKey('zh$i'),
-                        child: _cardView(_zh[i], i, false),
-                      ),
-                    ),
+                    Expanded(child: _column(true, enL, floorH, gap)),
+                    const SizedBox(width: _colGap),
+                    Expanded(child: _column(false, zhL, floorH, gap)),
                   ],
                 ),
-              ),
+                // 提示紧跟在牌桌下方：下面空出来的那一大块留给拇指，
+                // 不再把提示钉在屏幕最底边（那样中间会空出一条很突兀的带子）
+                Padding(
+                  padding: const EdgeInsets.only(top: 8, bottom: 4),
+                  child: _foot(),
+                ),
+              ],
             ),
-        ],
-      ),
+          ),
+        );
+      },
     );
   }
 
-  Widget _cardView(_Card c, int i, bool isEn) {
+  /// 一列牌：从上往下按各自内容的高度堆，互不影响。
+  ///
+  /// **不写死高度**（只给一个下限 [floorH]），卡片由里面的文字撑开：
+  /// 释义长的牌自然高一点，释义短的矮一点，也就是玩家要的那种参差感。
+  /// 尺寸既然来自真实布局，就不存在"算错一行、卡片被裁掉"的可能。
+  Widget _column(bool isEn, int subLines, double floorH, double gap) {
+    final cards = isEn ? _en : _zh;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < kPairs; i++)
+          Padding(
+            padding: EdgeInsets.only(top: i == 0 ? 0 : gap),
+            child: SizedBox(
+              width: double.infinity,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: floorH),
+                child: KeyedSubtree(
+                  key: ValueKey('${isEn ? 'en' : 'zh'}$i'),
+                  child: _cardView(cards[i], i, isEn, subLines),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _cardView(_Card c, int i, bool isEn, int subLines) {
     return AnimatedBuilder(
       animation: _shake,
       builder: (context, _) {
@@ -1188,13 +1438,13 @@ class _MatchPageState extends State<MatchPage> with TickerProviderStateMixin {
         final lift = c.sel ? -3.0 : 0.0;
         return Transform.translate(
           offset: Offset(0, dy + lift),
-          child: _cardBox(c, i, isEn),
+          child: _cardBox(c, i, isEn, subLines),
         );
       },
     );
   }
 
-  Widget _cardBox(_Card c, int i, bool isEn) {
+  Widget _cardBox(_Card c, int i, bool isEn, int subLines) {
     final word = c.w;
     final blank = word == null;
 
@@ -1265,8 +1515,11 @@ class _MatchPageState extends State<MatchPage> with TickerProviderStateMixin {
           border: dashed ? null : Border.all(color: border, width: borderWidth),
           boxShadow: shadow,
         ),
+        // 卡片高度由内容决定（宽撑满、高按文字自然长）。
+        // 用 StackFit.passthrough 把外层"至少 [floorH] 高"的约束原样传给
+        // InkWell，短牌被撑高时下半截也照样能点中（expand 在自然高度下会报错）。
         child: Stack(
-          fit: StackFit.expand,
+          fit: StackFit.passthrough,
           children: [
             if (!blank)
               Semantics(
@@ -1276,58 +1529,55 @@ class _MatchPageState extends State<MatchPage> with TickerProviderStateMixin {
                 enabled: !c.gone,
                 label: isEn ? '英文 $main' : '中文 $main',
                 child: Material(
-                color: Colors.transparent,
-                borderRadius: BorderRadius.circular(15),
-                child: InkWell(
-                  onTap: (c.gone) ? null : () => _tap(isEn, i),
+                  color: Colors.transparent,
                   borderRadius: BorderRadius.circular(15),
-                  splashColor: _primary.withValues(alpha: .06),
-                  highlightColor: _primary.withValues(alpha: .03),
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-                    child: Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            main,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: isEn ? 19 : 17,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: .1,
-                              height: 1.15,
-                              color: textColor,
-                            ),
-                          ),
-                          if (sub.isNotEmpty) ...[
-                            SizedBox(height: 3),
-                            // 中文释义保留（自己玩的时候要看），太长就截断加省略号
+                  child: InkWell(
+                    onTap: (c.gone) ? null : () => _tap(isEn, i),
+                    borderRadius: BorderRadius.circular(15),
+                    splashColor: _primary.withValues(alpha: .06),
+                    highlightColor: _primary.withValues(alpha: .03),
+                    child: Padding(
+                      // 上下留白 6 → 12：字贴着卡片上下边框时，两行释义看着像
+                      // 一整块色块，眼睛分不清"这是牌"还是"这是文字"。
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 12),
+                      child: Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
                             Text(
-                              sub,
-                              maxLines: isEn ? 1 : 2,
+                              main,
+                              maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: isEn ? 11.5 : 10.5,
-                                height: 1.25,
-                                color: subColor,
-                              ),
+                              style: _mainStyle(isEn, color: textColor),
                             ),
+                            if (sub.isNotEmpty) ...[
+                              SizedBox(height: 3),
+                              // 中文释义保留（自己玩的时候要看）。最多两行，
+                              // 放不下的部分用省略号收掉 —— 三行会把牌挤成一坨，
+                              // 窄屏上还容易把卡片撑破。
+                              Text(
+                                sub,
+                                maxLines: subLines,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: _subStyle(isEn, color: subColor),
+                              ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
                   ),
                 ),
-                ),
               ),
             if (dashed)
-              IgnorePointer(
-                child: CustomPaint(
-                  painter: _DashBorder(color: border, radius: 15, width: borderWidth),
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(
+                    painter:
+                        _DashBorder(color: border, radius: 15, width: borderWidth),
+                  ),
                 ),
               ),
             // 收尾置灰的卡右上角一个淡对勾：这一对已经学过、不用再管
@@ -1353,7 +1603,7 @@ class _MatchPageState extends State<MatchPage> with TickerProviderStateMixin {
       _FtKind.hint => _ink3,
     };
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 30),
         child: Center(
@@ -1393,113 +1643,10 @@ class _MatchPageState extends State<MatchPage> with TickerProviderStateMixin {
 
   // ------------------------------------------------------------ 结算
 
-  Widget _sheet() {
-    final acc = _total == 0 ? 0 : (_firstTry / _total * 100).round();
-    final wr = _wrong.toList();
-    final theme = widget.scene == MatchScene.theme;
-
-    return Positioned.fill(
-      child: Container(
-        color: ta(kInk, 0x6B),
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 26),
-        child: TweenAnimationBuilder<double>(
-          tween: Tween(begin: 0, end: 1),
-          duration: const Duration(milliseconds: 260),
-          curve: Curves.easeOutCubic,
-          builder: (context, t, child) => Opacity(
-            opacity: t.clamp(0.0, 1.0),
-            child: Transform.scale(scale: .94 + .06 * t, child: child),
-          ),
-          child: Container(
-            width: double.infinity,
-            constraints: const BoxConstraints(maxWidth: 340),
-            padding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
-            decoration: BoxDecoration(
-              color: kCard,
-              borderRadius: BorderRadius.circular(20),
-              boxShadow: const [
-                BoxShadow(color: Color(0x33000000), blurRadius: 30, offset: Offset(0, 12)),
-              ],
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(theme ? '主题完成' : '本关完成',
-                    style: TextStyle(
-                        fontSize: 21, fontWeight: FontWeight.w800, color: _ink)),
-                const SizedBox(height: 6),
-                Text(
-                  wr.isEmpty
-                      ? (theme ? '一次全对，直接满星拿下这个主题' : '一次全对，整关满星')
-                      : '${_durationText()} · ${wr.length} 个词配错过',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 12.5, color: _ink2),
-                ),
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    _stat('$_total', '配对'),
-                    const SizedBox(width: 9),
-                    _stat('$acc%', '一次选对'),
-                    SizedBox(width: 9),
-                    _stat('$_maxCombo', '最高连击'),
-                  ],
-                ),
-                SizedBox(height: 18),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    onPressed: () => Navigator.of(context).pop(true),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: _primary,
-                      padding: EdgeInsets.symmetric(vertical: 15),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(15)),
-                      elevation: 0,
-                    ),
-                    child: Text(widget.nextTitle ?? '完成',
-                        style: TextStyle(
-                            fontSize: 14.5, fontWeight: FontWeight.w700)),
-                  ),
-                ),
-                TextButton(
-                  onPressed: _start,
-                  child: Text('再来一局',
-                      style: TextStyle(fontSize: 12.5, color: _ink3)),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _stat(String value, String label) {
-    return Expanded(
-      child: Container(
-        padding: EdgeInsets.symmetric(vertical: 12),
-        decoration: BoxDecoration(
-          color: kN1,
-          borderRadius: BorderRadius.circular(13),
-        ),
-        child: Column(
-          children: [
-            Text(value,
-                style: TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w800,
-                  color: _ink,
-                  fontFeatures: [FontFeature.tabularFigures()],
-                )),
-            const SizedBox(height: 3),
-            Text(label, style: TextStyle(fontSize: 10, color: _ink3)),
-          ],
-        ),
-      ),
-    );
-  }
+  // 结算不再弹窗：一关打完放纸屑 + 顶部飘「本关完成」，脚下把成绩写成一句提示，
+  // 1.6 秒后自动退回首页并滑到下一关（见 [_finish]）。
+  // 原来那张结算卡片把「完成 / 再来一局」塞在拇指正上方，连闯几关时每关都要
+  // 多点一下，反倒拖慢节奏；成绩本来也没人细看，留一行就够。
 }
 
 enum _FtKind { hint, ok, bad }

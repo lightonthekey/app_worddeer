@@ -64,6 +64,20 @@ final ValueNotifier<int> appTick = ValueNotifier<int>(0);
 /// 展示用版本号，务必与 pubspec.yaml 的 version 一致
 const String kAppVersion = '1.0.0';
 
+/// 全局字号缩放。1.08 ≈ 「大一号」：14→15.1、19→20.5，
+/// 观感上明显变大，又不会把 4 行棋盘和巩固台挤爆。
+///
+/// 做法是在 [MaterialApp.builder] 里改 MediaQuery.textScaler，所有页面
+/// （包括后续 push 的路由、弹层）一次性生效，不用逐个字体去乘。
+/// 用户系统本身调大了字号时取较大值，但封顶 [kTextScaleMax]，
+/// 否则 1.5 倍系统字会让配对卡片的英文换行、按钮文字溢出。
+const double kTextScale = 1.08;
+const double kTextScaleMax = 1.35;
+
+/// 最小字号兜底：页面里 9 / 9.5 这些过小的字（角标、说明）统一按 10 起，
+/// 乘上全局缩放后实际 ≥10.8dp。改字号时别再写 9。
+const double kMinFontSize = 10;
+
 String greet() {
   final h = DateTime.now().hour;
   if (h < 6) return '夜深了';

@@ -269,7 +269,7 @@ class _PaywallSheetState extends State<_PaywallSheet> {
                           ),
                           child: Text(p.badge,
                               style: const TextStyle(
-                                  fontSize: 9.5,
+                                  fontSize: 10,
                                   fontWeight: FontWeight.w700,
                                   color: kAmber)),
                         ),

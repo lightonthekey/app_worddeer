@@ -7,6 +7,7 @@ import '../bank.dart';
 import '../curriculum.dart';
 import '../progress.dart';
 import '../ui.dart';
+import 'word_detail.dart';
 
 class DictPage extends StatefulWidget {
   const DictPage({super.key});
@@ -140,7 +141,7 @@ class _DictPageState extends State<DictPage> {
   Widget _tile(Word w) {
     return InkWell(
       borderRadius: BorderRadius.circular(14),
-      onTap: () => _sheet(w),
+      onTap: () => _open(w),
       child: Container(
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -172,7 +173,7 @@ class _DictPageState extends State<DictPage> {
                         ),
                         child: Text(w.levelName,
                             style: TextStyle(
-                                fontSize: 9,
+                                fontSize: 10,
                                 fontWeight: FontWeight.w700,
                                 color: kMuted)),
                       ),
@@ -200,89 +201,11 @@ class _DictPageState extends State<DictPage> {
     );
   }
 
-  void _sheet(Word w) {
-    Voice.say(w.en);
-    final st = Progress.I.states[w.en];
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: kCard,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      builder: (_) => Padding(
-        padding: const EdgeInsets.fromLTRB(22, 18, 22, 26),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Text(w.en,
-                    style: TextStyle(
-                        fontSize: 26,
-                        fontWeight: FontWeight.w700,
-                        color: kInk)),
-                const SizedBox(width: 10),
-                if (w.phUs.isNotEmpty)
-                  Text(w.phUs,
-                      style: TextStyle(fontSize: 13, color: kMuted)),
-                const Spacer(),
-                IconButton(
-                  onPressed: () => Voice.say(w.en),
-                  tooltip: '播放「${w.en}」发音',
-                  icon: Icon(Icons.volume_up_rounded, color: kPrimary),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(w.zh,
-                style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w600,
-                    color: kInk)),
-            if (w.detail.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(w.detail,
-                    style: TextStyle(
-                        fontSize: 13, color: kMuted, height: 1.6)),
-              ),
-            const SizedBox(height: 14),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _chip(w.levelName, kPrimary),
-                for (final t in w.cefr) _chip(t, kMuted),
-                for (final t in w.topic.take(3)) _chip(t, kGreen),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Text(
-              st == null
-                  ? '还没学这个词'
-                  : '已练 ${st.seen} 次 · 对 ${st.right} 错 ${st.wrong} · ${st.mastered ? "已掌握" : "巩固中"}',
-              style: TextStyle(fontSize: 12, color: kMuted),
-            ),
-            const SizedBox(height: 6),
-            Text('例句与词形变化尚未录入，是下一步要补的内容。',
-                style: TextStyle(fontSize: 11, color: kN3)),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _chip(String text, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(text,
-          style: TextStyle(
-              fontSize: 11, fontWeight: FontWeight.w600, color: color)),
-    );
+  /// 详情做成整页：音标、双口音发音、学习记录、还能直接练一次。
+  /// 原来的 bottom sheet 内容太薄，也没法在里面做任何操作。
+  void _open(Word w) {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => WordDetailPage(word: w),
+    ));
   }
 }

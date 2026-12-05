@@ -29,6 +29,9 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     AppSettings.I.accent = 'us';
     AppSettings.I.haptic = true;
+    AppSettings.I.sfx = true;
+    // 牌面字体是临时调试项，用例之间别互相污染
+    await AppSettings.I.resetGameType();
   });
 
   tearDown(() => AppTheme.I.set('indigo'));
@@ -176,8 +179,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(Auth.I.user!.displayName, '新小鹿');
 
-    // 退出登录在最底下，滚到底才在树里
-    await tester.drag(find.byType(ListView).last, const Offset(0, -600));
+    // 退出登录在最底下，滚到底才在树里（设置页里多了「游戏页字体」调试区，
+    // 比以前长不少，滚的距离要够）
+    await tester.drag(find.byType(ListView).last, const Offset(0, -1100));
     await tester.pumpAndSettle();
     expect(find.text('退出登录'), findsOneWidget);
   });
@@ -209,12 +213,33 @@ void main() {
     await tester.tap(find.byIcon(Icons.settings_outlined));
     await tester.pumpAndSettle();
 
-    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+    // 「答题震动」和「游戏音效」都是 Switch，按顺序取（震动在前）
+    final switches = find.byType(Switch);
+    expect(tester.widgetList<Switch>(switches).map((s) => s.value),
+        [isTrue, isTrue]);
     await tester.tap(find.text('答题震动'));
     await tester.pumpAndSettle();
 
     expect(AppSettings.I.haptic, isFalse);
-    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+    expect(tester.widgetList<Switch>(switches).first.value, isFalse);
+    expect(tester.widgetList<Switch>(switches).last.value, isTrue,
+        reason: '关震动不该顺带把音效也关了');
+  });
+
+  testWidgets('设置：游戏音效可单独关掉', (tester) async {
+    Auth.I.user = const UserInfo(id: 7, username: 'deer', nickname: '小鹿');
+    await pump(tester);
+    await tester.tap(find.byIcon(Icons.settings_outlined));
+    await tester.pumpAndSettle();
+
+    // 设置页在 600 高的测试窗口里放不下，先把音效那行滚上来
+    await tester.drag(find.byType(ListView), const Offset(0, -140));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('游戏音效'));
+    await tester.pumpAndSettle();
+
+    expect(AppSettings.I.sfx, isFalse);
+    expect(AppSettings.I.haptic, isTrue, reason: '关音效不该动震动');
   });
 
   testWidgets('设置：关于里的词库/记忆算法可点开，用户名点按可复制', (tester) async {
@@ -231,7 +256,7 @@ void main() {
     expect(find.text('用户名已复制'), findsOneWidget);
 
     // 「关于」在屏幕外，先滚下去
-    await tester.drag(find.byType(ListView), const Offset(0, -420));
+    await tester.drag(find.byType(ListView), const Offset(0, -900));
     await tester.pumpAndSettle();
 
     // 记忆算法 → 说明弹窗
@@ -247,5 +272,33 @@ void main() {
     expect(find.text('词库'), findsNWidgets(2), reason: '行 + 弹窗标题');
     await tester.tap(find.text('知道了'));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('游戏页字体：改了写盘，重启（重新 load）后还在', (tester) async {
+    await AppSettings.I.setGameType(
+      enSize: 22,
+      zhSize: 20,
+      phSize: 14,
+      deSize: 13,
+      mainWeight: 600,
+      subWeight: 500,
+    );
+
+    // 模拟重启：内存值打回默认，再从 prefs 读回来
+    AppSettings.I.gameEnSize = AppSettings.kDefEnSize;
+    AppSettings.I.gameZhSize = AppSettings.kDefZhSize;
+    AppSettings.I.gamePhSize = AppSettings.kDefPhSize;
+    AppSettings.I.gameDeSize = AppSettings.kDefDeSize;
+    AppSettings.I.gameMainWeight = AppSettings.kDefMainWeight;
+    AppSettings.I.gameSubWeight = AppSettings.kDefSubWeight;
+    await AppSettings.I.load();
+
+    expect(AppSettings.I.gameEnSize, 22);
+    expect(AppSettings.I.gameZhSize, 20);
+    expect(AppSettings.I.gamePhSize, 14);
+    expect(AppSettings.I.gameDeSize, 13);
+    expect(AppSettings.I.gameMainWeight, 600);
+    expect(AppSettings.I.gameSubWeight, 500);
+    expect(AppSettings.I.gameTypeIsDefault, isFalse);
   });
 }

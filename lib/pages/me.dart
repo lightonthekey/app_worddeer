@@ -307,7 +307,7 @@ class _MePageState extends State<MePage> {
                               ),
                               child: Text(Ent.I.ent.tierName,
                                   style: const TextStyle(
-                                      fontSize: 9.5,
+                                      fontSize: 10,
                                       fontWeight: FontWeight.w700,
                                       color: kAmber)),
                             ),
@@ -575,7 +575,7 @@ class _ThemeTile extends StatelessWidget {
                         color: kInk)),
                 const SizedBox(height: 1),
                 Text(palette.tag,
-                    style: TextStyle(fontSize: 9.5, color: kMuted)),
+                    style: TextStyle(fontSize: 10, color: kMuted)),
               ],
             ),
             if (selected)

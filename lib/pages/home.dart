@@ -346,7 +346,7 @@ class _HomePageState extends State<HomePage>
               const SizedBox(width: 6),
               Text('U${from + 1}–U${to + 1}',
                   style: TextStyle(
-                      fontSize: 9.5,
+                      fontSize: 10,
                       fontWeight: FontWeight.w600,
                       color: kN3)),
             ],
@@ -547,13 +547,22 @@ class _HomePageState extends State<HomePage>
   void _scheduleAutoScroll(String lv, int idx, double nodeY) {
     final key = '$lv:$idx';
     if (_autoScrolled == key) return;
+    // 冷启动 / 换级别：直接跳到位，别让用户先等一段滚动。
+    // 打关回来（key 变了）才滑过去 —— 那一下"滑到下一关"就是定位提示。
+    final animate = _autoScrolled != null;
     _autoScrolled = key;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_pathScroll.hasClients) return;
       final max = _pathScroll.position.maxScrollExtent;
       final target = (nodeY - 240).clamp(0.0, max);
       if ((_pathScroll.offset - target).abs() > 2) {
-        _pathScroll.jumpTo(target);
+        if (animate) {
+          _pathScroll.animateTo(target,
+              duration: const Duration(milliseconds: 420),
+              curve: Curves.easeOutCubic);
+        } else {
+          _pathScroll.jumpTo(target);
+        }
       }
     });
   }
@@ -817,7 +826,7 @@ class _HomePageState extends State<HomePage>
                       Text(sub,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 9, color: subColor)),
+                          style: TextStyle(fontSize: 10, color: subColor)),
                     ],
                   ),
                 ),
@@ -1136,7 +1145,7 @@ class _HomePageState extends State<HomePage>
             const SizedBox(height: 2),
             Text(l.name,
                 maxLines: 1,
-                style: TextStyle(fontSize: 9.5, color: kMuted)),
+                style: TextStyle(fontSize: 10, color: kMuted)),
             const SizedBox(height: 8),
             ClipRRect(
               borderRadius: BorderRadius.circular(9),
@@ -1236,7 +1245,7 @@ class _HomePageState extends State<HomePage>
                     letterSpacing: -.3)),
             const SizedBox(height: 1),
             Text(label,
-                style: TextStyle(fontSize: 9.5, color: kMuted)),
+                style: TextStyle(fontSize: 10, color: kMuted)),
           ],
         ),
       ),
@@ -1347,7 +1356,12 @@ class _HomePageState extends State<HomePage>
       scene: MatchScene.level,
     );
     // 全部答完才算通关（中途退出只记半程进度）
-    if (c.partOf(lv, u.id) >= u.total) c.markPassed(lv, u.id);
+    if (c.partOf(lv, u.id) >= u.total) {
+      c.markPassed(lv, u.id);
+      // 通关后「当前关」会前移到下一关：必须再刷一次首页，
+      // 否则路径上高亮的还是刚打完那关，也不会滑到下一关
+      if (mounted) appTick.value++;
+    }
   }
 
   Future<void> _openTheme(int i) async {
