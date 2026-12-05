@@ -44,6 +44,16 @@ class Voice {
   /// 最近一次失败涉及的生词，提示里可以带上（也可留空只说"网络"）
   static String lastFailWord = '';
 
+  /// 最近一次请求发音的词。只给测试断言用（播放本身没法在测试里听）。
+  @visibleForTesting
+  static String lastSaid = '';
+
+  /// 测试里关掉真实播放：widget test 没有音频插件，构造 [AudioPlayer] 会去
+  /// 订阅 `audioplayers.global/events` 平台流，抛出的 MissingPluginException
+  /// 会被 flutter_test 记成失败。[lastSaid] 仍会记录，断言照样能测「有没有读」。
+  @visibleForTesting
+  static bool mute = false;
+
   static DateTime _lastFailAt = DateTime.fromMillisecondsSinceEpoch(0);
   static bool _trimmed = false;
 
@@ -56,6 +66,8 @@ class Voice {
   /// 三步都失败才发 [failTick]，因为发音失败不该打断答题。
   static Future<void> say(String word, {String? type}) async {
     if (word.isEmpty) return;
+    lastSaid = word;
+    if (mute) return;
     final t = type ?? AppSettings.I.accent;
     try {
       await _p.stop();

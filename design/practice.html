@@ -290,6 +290,8 @@ body{
 .foot .legend{
   margin-top:9px;text-align:center;font-size:10.5px;color:var(--n3);line-height:1.5;
 }
+/* 连对回执：绿色粗一点，和灰提示区分开 */
+.foot .legend.tip{color:var(--ok);font-weight:600;font-size:11.5px}
 
 /* 完成页 */
 .done-wrap{padding-top:8px;text-align:center}
@@ -438,6 +440,8 @@ let slots = [];       // 每个格子的字符 / null=空
 let picked = null;    // 选择题选了哪个
 let linkSel = null;   // 连线选中的项
 let linkHit = new Set();
+let linkTip = null;   // 刚连对的一对「✓ 词 = 释义」，底部闪一下
+let tipTimer = null;
 let linkMiss = [];
 
 /* ---------------- 工具 ---------------- */
@@ -532,7 +536,7 @@ function renderPanel(){
 
 function resetStep(){
   if(advanceTimer){ clearTimeout(advanceTimer); advanceTimer=null; }
-  phase='ask'; picked=null; linkSel=null; linkHit=new Set(); linkMiss=[];
+  phase='ask'; picked=null; linkSel=null; linkHit=new Set(); linkMiss=[]; linkTip=null;
   typed=[]; typedText=''; fillMark={}; slots=[];
   render();
 }
@@ -663,8 +667,10 @@ function askFoot(){
     return `<div class="row"><button class="btn primary wide" id="check" disabled style="opacity:.45">填满后自动检查</button></div>`;
   }
   if(key==='link'){
-    return `<div class="row"><button class="btn ghost wide" id="skipOne">跳过</button></div>
-      <div class="legend">连完全部 4 对继续 · 或跳过</div>`;
+    const tip = (phase==='ask' && linkTip)
+      ? `<div class="legend tip">${linkTip}</div>`
+      : `<div class="legend">连完全部 4 对继续 · 或跳过</div>`;
+    return `<div class="row"><button class="btn ghost wide" id="skipOne">跳过</button></div>${tip}`;
   }
   return `<div class="row"><button class="btn ghost wide" id="skipOne">跳过</button></div>
     <div class="legend">选一个答案，或跳过</div>`;
@@ -758,8 +764,13 @@ function bind(){
         linkHit.add('en|'+en); linkHit.add('zh|'+zh);
         beep();
         if(linkHit.size >= 8){ submit(true); return; }
+        // 配对游戏靠卡片变绿+飞走给回执；这里格子只会灰掉，得有句话
+        linkTip = '✓ ' + en + ' = ' + zh;
+        clearTimeout(tipTimer);
+        tipTimer = setTimeout(()=>{ linkTip=null; render(); }, 1400);
         render();
       } else {
+        linkTip = null;
         linkMiss = ['en|'+en, 'zh|'+zh];
         if(!wrongSteps.has(idx)){ wrongSteps.add(idx); wrong++; }
         render();

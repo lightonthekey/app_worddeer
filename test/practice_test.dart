@@ -3,9 +3,11 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:app_worddeer/audio.dart';
 import 'package:app_worddeer/bank.dart';
 import 'package:app_worddeer/practice.dart';
 import 'package:app_worddeer/progress.dart';
+import 'package:app_worddeer/sfx.dart';
 import 'package:app_worddeer/ui.dart';
 
 /// 「练一下这个词」的四套练习链。
@@ -21,6 +23,9 @@ void main() {
   ];
 
   setUp(() {
+    // widget test 没有音频插件，构造播放器会抛 MissingPluginException
+    Sfx.mute = true;
+    Voice.mute = true;
     final rows = [
       for (var i = 0; i < ens.length; i++)
         '["${ens[i]}","词$i","n. 测试","[a]","[a]",1,"A1","测试"]',
@@ -267,8 +272,17 @@ void main() {
 
     await tester.tap(find.text(s.left[0]));
     await tester.pump();
+    // 点英文就出声（同主功能配对）：不读词，用户就只是「拖方块」
+    expect(Voice.lastSaid, s.left[0], reason: '点英文要读这个单词');
     await tester.tap(find.text(s.leftBrief[0]));
     await tester.pump(const Duration(milliseconds: 40));
+
+    // 连对要立刻给回执：主功能靠卡片变绿+飞走，这里格子只会灰掉
+    expect(find.textContaining('✓ ${s.left[0]}'), findsOneWidget,
+        reason: '连对后标题行右侧要显示「✓ 词 = 释义」');
+    await tester.pump(const Duration(milliseconds: 1500));
+    expect(find.textContaining('✓ ${s.left[0]}'), findsNothing,
+        reason: '回执 1.4s 后收起，别一直挂着');
 
     // 只绿左边是 bug：右边那格必须同样锁定，否则用户看不出哪些中文已用掉
     expect(cell(tester, 0, 0).onTap, isNull, reason: '左列连对后不能再点');

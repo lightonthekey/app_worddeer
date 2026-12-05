@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'audio.dart';
+import 'app_settings.dart';
 import 'bank.dart';
 import 'progress.dart';
+import 'sfx.dart';
 import 'ui.dart';
 
 /// 「练一下这个词」的题型。
@@ -263,6 +265,12 @@ class _PracticePageState extends State<PracticePage> {
   int? _missL;
   int? _missR;
 
+  /// 刚连对的那一对「词 = 释义」，在底部提示行闪一下（1.4s）。
+  /// 主功能配对靠卡片变绿 + 飞走给回执，这里格子只会灰掉，
+  /// 不给这句话就只剩音效，用户会觉得「对了怎么没反应」。
+  String? _linkTip;
+  Timer? _tipTimer;
+
   final _spellCtl = TextEditingController();
   final _spellFocus = FocusNode();
 
@@ -291,6 +299,7 @@ class _PracticePageState extends State<PracticePage> {
   @override
   void dispose() {
     _timer?.cancel();
+    _tipTimer?.cancel();
     _spellCtl.dispose();
     _spellFocus.dispose();
     _fillCtl.dispose();
@@ -303,7 +312,9 @@ class _PracticePageState extends State<PracticePage> {
   void _submit(bool ok) {
     if (_right || _wrongNow) return;
     if (ok) {
-      HapticFeedback.lightImpact();
+      if (AppSettings.I.haptic) HapticFeedback.lightImpact();
+      // 答对给一声：和主功能配对同一套音效，练习页原来整题答对是「哑」的
+      Sfx.success();
       setState(() => _right = true);
       _timer = Timer(_autoNext, _next);
       return;
@@ -316,7 +327,7 @@ class _PracticePageState extends State<PracticePage> {
         Progress.I.grade(_w, 0, isNew: !Progress.I.states.containsKey(_w.en));
       }
     }
-    HapticFeedback.mediumImpact();
+    if (AppSettings.I.haptic) HapticFeedback.mediumImpact();
     setState(() => _wrongNow = true);
     _timer = Timer(_wrongHold, _restore);
   }
@@ -331,9 +342,11 @@ class _PracticePageState extends State<PracticePage> {
       _missR = null;
       _linkSel = null;
       _linkSelR = null;
+      _linkTip = null;
       _fillCtl.clear();
       _spellCtl.clear();
     });
+    _tipTimer?.cancel();
     if (_s.type == PType.fill) _fillFocus.requestFocus();
   }
 
@@ -354,9 +367,11 @@ class _PracticePageState extends State<PracticePage> {
       _linkSelR = null;
       _missL = null;
       _missR = null;
+      _linkTip = null;
       _fillCtl.clear();
       _spellCtl.clear();
     });
+    _tipTimer?.cancel();
     if (_s.type == PType.listen) Voice.say(_w.en);
     if (_s.type == PType.fill) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -400,6 +415,9 @@ class _PracticePageState extends State<PracticePage> {
     if (taken) return;
 
     if (side == 0) {
+      // 点英文就出声：和主功能配对一致，边配边把词读一遍，音和形才对得上。
+      // （点中文不读 —— 读的是英文词，读两遍反而吵）
+      Voice.say(_s.left[idx]);
       // 已经选了一个中文 → 这一下就是判定
       if (_linkSelR != null) {
         _judgeLink(idx, _linkSelR!);
@@ -421,13 +439,25 @@ class _PracticePageState extends State<PracticePage> {
   /// 一英一中配上了就锁死两格；配错了只标红，不揭答案。
   void _judgeLink(int l, int r) {
     if (_s.right[r] == l) {
-      HapticFeedback.selectionClick();
+      final all = _linkHit.length + 1 >= _s.left.length;
+      if (AppSettings.I.haptic) HapticFeedback.mediumImpact();
       setState(() {
         _linkHit.add(l);
         _linkSel = null;
         _linkSelR = null;
+        _linkTip = '✓ ${_s.left[l]} = ${_s.leftBrief[l]}';
       });
-      if (_linkHit.length == _s.left.length) _submit(true);
+      // 回执留一会儿再收：太快消失等于没有
+      _tipTimer?.cancel();
+      _tipTimer = Timer(const Duration(milliseconds: 1400), () {
+        if (mounted) setState(() => _linkTip = null);
+      });
+      // 最后一对交给 _submit：它自己会响一次成功音，这里不重复响
+      if (all) {
+        _submit(true);
+      } else {
+        Sfx.success();
+      }
       return;
     }
     setState(() {
@@ -435,7 +465,9 @@ class _PracticePageState extends State<PracticePage> {
       _missR = r;
       _linkSel = null;
       _linkSelR = null;
+      _linkTip = null; // 错的时候「答错了」优先，别被上一对的 ✓ 挡住
     });
+    _tipTimer?.cancel();
     _submit(false);
   }
 
@@ -582,13 +614,17 @@ class _PracticePageState extends State<PracticePage> {
       );
     }
 
-    final legend = _wrongNow
-        ? '答错了，马上恢复原样重做 · 或跳过'
-        : (t == PType.fill
-            ? '填满后自动检查 · 或跳过'
-            : (t == PType.link
-                ? '连完全部 ${_s.left.length} 对继续 · 或跳过'
-                : '选一个答案，或跳过'));
+    // 刚连对的一对优先占这一行：配对游戏靠卡片变绿+飞走给回执，
+    // 这里格子只会灰掉，不给这句话就只剩音效，用户会觉得「对了怎么没反应」。
+    final tip = _wrongNow ? null : _linkTip;
+    final legend = tip ??
+        (_wrongNow
+            ? '答错了，马上恢复原样重做 · 或跳过'
+            : (t == PType.fill
+                ? '填满后自动检查 · 或跳过'
+                : (t == PType.link
+                    ? '连完全部 ${_s.left.length} 对继续 · 或跳过'
+                    : '选一个答案，或跳过')));
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -609,7 +645,17 @@ class _PracticePageState extends State<PracticePage> {
           ),
         ),
         const SizedBox(height: 8),
-        Text(legend, style: TextStyle(fontSize: 11.5, color: kMuted)),
+        Text(
+          legend,
+          textAlign: TextAlign.center,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: tip != null ? 12.5 : 11.5,
+            fontWeight: tip != null ? FontWeight.w600 : FontWeight.w400,
+            color: tip != null ? kGreen : kMuted,
+          ),
+        ),
       ],
     );
   }
