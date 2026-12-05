@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'audio.dart';
 import 'app_settings.dart';
 import 'bank.dart';
+import 'confetti.dart';
 import 'progress.dart';
 import 'sfx.dart';
 import 'ui.dart';
@@ -271,6 +272,23 @@ class _PracticePageState extends State<PracticePage> {
   String? _linkTip;
   Timer? _tipTimer;
 
+  /// 刚连对的那一对：两格先绿一下再过渡到灰。
+  /// 主功能配对成功也是这个节奏（220ms 颜色过渡 + 纸屑），
+  /// 只灰不变绿的话，连对瞬间像「格子被禁用」而不是「配上了」。
+  int? _linkFlash;
+  Timer? _flashTimer;
+
+  /// 连线页的纸屑（同主功能：从两格连线中点炸一簇）
+  final ConfettiField _field = ConfettiField();
+
+  /// 纸屑层的坐标系：纸屑坐标是相对这个 Stack 算的
+  final GlobalKey _stackKey = GlobalKey();
+
+  /// 每个格子的位置（算爆点用）。按需创建，不预设行数。
+  final Map<String, GlobalKey> _cellKeys = {};
+  GlobalKey _cellKey(int side, int idx) =>
+      _cellKeys.putIfAbsent('$side-$idx', () => GlobalKey());
+
   final _spellCtl = TextEditingController();
   final _spellFocus = FocusNode();
 
@@ -300,6 +318,8 @@ class _PracticePageState extends State<PracticePage> {
   void dispose() {
     _timer?.cancel();
     _tipTimer?.cancel();
+    _flashTimer?.cancel();
+    _field.dispose();
     _spellCtl.dispose();
     _spellFocus.dispose();
     _fillCtl.dispose();
@@ -313,8 +333,6 @@ class _PracticePageState extends State<PracticePage> {
     if (_right || _wrongNow) return;
     if (ok) {
       if (AppSettings.I.haptic) HapticFeedback.lightImpact();
-      // 答对给一声：和主功能配对同一套音效，练习页原来整题答对是「哑」的
-      Sfx.success();
       setState(() => _right = true);
       _timer = Timer(_autoNext, _next);
       return;
@@ -343,10 +361,12 @@ class _PracticePageState extends State<PracticePage> {
       _linkSel = null;
       _linkSelR = null;
       _linkTip = null;
+      _linkFlash = null;
       _fillCtl.clear();
       _spellCtl.clear();
     });
     _tipTimer?.cancel();
+    _flashTimer?.cancel();
     if (_s.type == PType.fill) _fillFocus.requestFocus();
   }
 
@@ -368,10 +388,14 @@ class _PracticePageState extends State<PracticePage> {
       _missL = null;
       _missR = null;
       _linkTip = null;
+      _linkFlash = null;
       _fillCtl.clear();
       _spellCtl.clear();
     });
     _tipTimer?.cancel();
+    _flashTimer?.cancel();
+    // 换题时把还在飘的纸屑收掉：下一题可能是打字题，落下来的纸片很干扰
+    _field.clear();
     if (_s.type == PType.listen) Voice.say(_w.en);
     if (_s.type == PType.fill) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -441,23 +465,40 @@ class _PracticePageState extends State<PracticePage> {
     if (_s.right[r] == l) {
       final all = _linkHit.length + 1 >= _s.left.length;
       if (AppSettings.I.haptic) HapticFeedback.mediumImpact();
+      // 先算爆点：setState 之后这两格可能已经变成灰的「已连对」，
+      // 位置不变，但要在重建前取，免得读到还没布局的新树。
+      final pa = _centerOf(_cellKey(0, l));
+      final pb = _centerOf(_cellKey(1, r));
       setState(() {
         _linkHit.add(l);
         _linkSel = null;
         _linkSelR = null;
         _linkTip = '✓ ${_s.left[l]} = ${_s.leftBrief[l]}';
+        _linkFlash = l;
       });
+      // 绿一下（220ms 过渡）再转灰：连对的那一瞬间要有「配上了」的动静，
+      // 和主功能配对的节奏一致
+      _flashTimer?.cancel();
+      _flashTimer = Timer(const Duration(milliseconds: 320), () {
+        if (mounted) setState(() => _linkFlash = null);
+      });
+      // 纸屑从两格连线中点炸开（主功能同款）：在各自中心炸会正好盖住刚配对的词
+      if (pa != null && pb != null) {
+        _field.burstAt(
+          Offset((pa.dx + pb.dx) / 2, (pa.dy + pb.dy) / 2),
+          n: 14,
+          boost: 2.2,
+        );
+      }
       // 回执留一会儿再收：太快消失等于没有
       _tipTimer?.cancel();
       _tipTimer = Timer(const Duration(milliseconds: 1400), () {
         if (mounted) setState(() => _linkTip = null);
       });
-      // 最后一对交给 _submit：它自己会响一次成功音，这里不重复响
-      if (all) {
-        _submit(true);
-      } else {
-        Sfx.success();
-      }
+      // 成功音效走「设置 → 音效」开关（Sfx 内部读 AppSettings.sfx）
+      if (!all) Sfx.success();
+      // 最后一对交给 _submit：整题判对，不再额外响一声
+      if (all) _submit(true);
       return;
     }
     setState(() {
@@ -491,12 +532,19 @@ class _PracticePageState extends State<PracticePage> {
           },
         ),
       ),
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: _finished ? _summary() : _body(),
-        ),
+      body: Stack(
+        key: _stackKey,
+        children: [
+          Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: _finished ? _summary() : _body(),
+            ),
+          ),
+          // 纸屑层盖在最上面，不接点击（内部 IgnorePointer）
+          Positioned.fill(child: ConfettiOverlay(field: _field)),
+        ],
       ),
     );
   }
@@ -1196,6 +1244,15 @@ class _PracticePageState extends State<PracticePage> {
     );
   }
 
+  /// 某个格子中心在纸屑层坐标系里的位置（爆点用）
+  Offset? _centerOf(GlobalKey k) {
+    final box = k.currentContext?.findRenderObject() as RenderBox?;
+    final stack = _stackKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || stack == null || !box.hasSize) return null;
+    final local = stack.globalToLocal(box.localToGlobal(Offset.zero));
+    return local + Offset(box.size.width / 2, box.size.height / 2);
+  }
+
   Widget _linkCell({required int side, required int idx}) {
     // side 0 = 左列（英文，下标即 left 下标）；1 = 右列（第 idx 个释义）
     // 右侧是不是已连对，用 left 下标反查，两列永远同步变绿
@@ -1206,10 +1263,18 @@ class _PracticePageState extends State<PracticePage> {
     final miss = (side == 0 && _missL == idx) || (side == 1 && _missR == idx);
     final text = side == 0 ? _s.left[idx] : _s.leftBrief[_s.right[idx]];
 
+    // 刚连对的那一对：先绿一下（和主功能配对成功同色），320ms 后回到灰
+    final flash = _linkFlash != null &&
+        (side == 0 ? _linkFlash == idx : _s.right[idx] == _linkFlash);
+
     Color border = kLine;
     Color bg = kCard;
     Color fg = kInk;
-    if (hit) {
+    if (flash) {
+      border = kGreen.withValues(alpha: 0.55);
+      bg = kGreen.withValues(alpha: 0.1);
+      fg = kGreen;
+    } else if (hit) {
       // 连对的这一对「用掉了」——置灰退到背景里，不再抢注意力。
       // 格子已锁死（onTap: null），灰底灰字就是「已用掉」的唯一标识。
       border = kLine;
@@ -1226,6 +1291,8 @@ class _PracticePageState extends State<PracticePage> {
     }
 
     return Semantics(
+      // 位置只用来算纸屑爆点；测试找格子用的还是下面 InkWell 的 ValueKey
+      key: _cellKey(side, idx),
       button: true,
       selected: sel || hit,
       label: (side == 0 ? '英文 $text' : '释义 $text') + (hit ? '，已连对' : ''),
@@ -1233,7 +1300,9 @@ class _PracticePageState extends State<PracticePage> {
         key: ValueKey('lk$side-$idx'),
         borderRadius: BorderRadius.circular(13),
         onTap: hit ? null : () => _tapLink(side, idx),
-        child: Container(
+        child: AnimatedContainer(
+          // 绿→灰、白→红都走 220ms 过渡（主功能卡片的时长），别硬切
+          duration: const Duration(milliseconds: 220),
           constraints: const BoxConstraints(minHeight: 48),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
           alignment: Alignment.center,

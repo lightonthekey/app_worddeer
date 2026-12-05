@@ -246,6 +246,12 @@ body{
   pointer-events:none;
 }
 .lk.miss{border-color:rgba(217,83,79,.45);background:rgba(217,83,79,.06);color:var(--bad)}
+/* 刚连对：先绿一下（同 App 的 kGreen），320ms 后回到灰 */
+.lk.flash{border-color:rgba(46,158,99,.55);background:rgba(46,158,99,.1);color:var(--ok)}
+
+/* 纸屑层：盖在手机上、不吃点击 */
+#confetti{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:9}
+#confetti i{position:absolute;border-radius:1px;will-change:transform,opacity}
 .lk.gone{visibility:hidden}
 
 /* 反馈条 */
@@ -338,6 +344,8 @@ body{
     答对：闪一行「✓ 答对了」，0.85 秒自动进下一题。<br>
     答错：<b>只把选错的那项标红</b>，0.8 秒后<b>恢复原样</b>，留在原题重做。<br>
     <b>不显示正确答案，也不跳题</b>；不想做了就按「跳过」。<br>
+    连线：连对一对先绿一下再转灰 + 炸一簇纸屑，底部闪「✓ 词 = 释义」；<br>
+    4 对连完自动判对。<br>
     练完只有一个「继续」回词条。
   </div>
 </aside>
@@ -353,6 +361,7 @@ body{
 
   <main class="scroll" id="q"></main>
   <footer class="foot" id="foot"></footer>
+  <div id="confetti"></div>
 </div>
 
 <script>
@@ -442,6 +451,8 @@ let linkSel = null;   // 连线选中的项
 let linkHit = new Set();
 let linkTip = null;   // 刚连对的一对「✓ 词 = 释义」，底部闪一下
 let tipTimer = null;
+let linkFlash = new Set();   // 刚连对的两格，先绿一下再转灰
+let flashTimer = null;
 let linkMiss = [];
 
 /* ---------------- 工具 ---------------- */
@@ -536,7 +547,7 @@ function renderPanel(){
 
 function resetStep(){
   if(advanceTimer){ clearTimeout(advanceTimer); advanceTimer=null; }
-  phase='ask'; picked=null; linkSel=null; linkHit=new Set(); linkMiss=[]; linkTip=null;
+  phase='ask'; picked=null; linkSel=null; linkHit=new Set(); linkMiss=[]; linkTip=null; linkFlash=new Set();
   typed=[]; typedText=''; fillMark={}; slots=[];
   render();
 }
@@ -652,6 +663,7 @@ function optHtml(text, isAnswer){
 function lkHtml(text, side){
   let cls = 'lk' + (side==='zh'?' zh-side':'');
   if(linkHit.has(side+'|'+text)) cls += ' hit';
+  if(linkFlash.has(side+'|'+text)) cls += ' flash';
   if(linkMiss.includes(side+'|'+text)) cls += ' miss';
   if(linkSel && linkSel.side===side && linkSel.text===text) cls += ' sel';
   return `<button class="${cls}" data-side="${side}" data-text="${text}">${text}</button>`;
@@ -753,16 +765,23 @@ function bind(){
       if(phase!=='ask') return;
       const side = b.dataset.side, text = b.dataset.text;
       if(linkHit.has(side+'|'+text)) return;
-      if(!linkSel){ linkSel = {side,text}; render(); return; }
-      if(linkSel.side===side){ linkSel={side,text}; render(); return; }
+      if(!linkSel){ linkSel = {side,text,el:b}; render(); return; }
+      if(linkSel.side===side){ linkSel={side,text,el:b}; render(); return; }
       // 一英一中 → 判定
       const en = side==='en'? text : linkSel.text;
       const zh = side==='zh'? text : linkSel.text;
       const ok = BANK[en] && BANK[en].brief===zh;
+      const enEl = side==='en' ? b : linkSel.el;
+      const zhEl = side==='zh' ? b : linkSel.el;
       linkSel = null;
       if(ok){
         linkHit.add('en|'+en); linkHit.add('zh|'+zh);
         beep();
+        // 先绿一下再转灰（同 App），纸屑从两格中点炸开
+        linkFlash = new Set(['en|'+en,'zh|'+zh]);
+        clearTimeout(flashTimer);
+        flashTimer = setTimeout(()=>{ linkFlash=new Set(); render(); }, 320);
+        burstBetween(enEl, zhEl);
         if(linkHit.size >= 8){ submit(true); return; }
         // 配对游戏靠卡片变绿+飞走给回执；这里格子只会灰掉，得有句话
         linkTip = '✓ ' + en + ' = ' + zh;
@@ -898,6 +917,34 @@ function beep(){
     o.connect(g); g.connect(ac.destination);
     o.start(); o.stop(ac.currentTime+.17);
   }catch(e){}
+}
+
+/* 纸屑：从两格连线中点炸一簇（简化版，App 里是 Canvas 物理粒子） */
+const CONF_COLORS = ['#16A34A','#34D399','#0EA5A4','#2F80ED','#F59E0B','#FBBF24','#EF4444','#fff','#CDEBDE'];
+function burstBetween(a, b){
+  const layer = document.getElementById('confetti');
+  if(!layer || !a || !b) return;
+  const app = document.getElementById('app').getBoundingClientRect();
+  const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+  const cx = (ra.left + ra.width/2 + rb.left + rb.width/2)/2 - app.left;
+  const cy = (ra.top + ra.height/2 + rb.top + rb.height/2)/2 - app.top;
+  for(let i=0;i<14;i++){
+    const el = document.createElement('i');
+    const ang = Math.random()*Math.PI*2;
+    const spd = 2.2 + Math.random()*5.4;
+    const w = Math.random()<.4 ? 3+Math.random()*2.2 : 5.5+Math.random()*5.5;
+    const h = Math.random()<.4 ? 12+Math.random()*7 : 7+Math.random()*7;
+    el.style.cssText = `left:${cx}px;top:${cy}px;width:${w}px;height:${h}px;`+
+      `background:${CONF_COLORS[Math.floor(Math.random()*CONF_COLORS.length)]}`;
+    layer.appendChild(el);
+    const dx = Math.cos(ang)*spd*9, dy = Math.sin(ang)*spd*9 - 16;
+    el.animate([
+      {transform:'translate(0,0) rotate(0deg)', opacity:1},
+      {transform:`translate(${dx}px,${dy}px) rotate(${Math.random()*360}deg)`, opacity:1, offset:.55},
+      {transform:`translate(${dx*1.7}px,${dy+90}px) rotate(${Math.random()*720}deg)`, opacity:0}
+    ], {duration:1000+Math.random()*500, easing:'cubic-bezier(.2,.6,.5,1)'})
+      .onfinish = ()=> el.remove();
+  }
 }
 
 document.getElementById('close').onclick = ()=>{};

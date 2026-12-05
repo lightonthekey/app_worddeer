@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:app_worddeer/audio.dart';
 import 'package:app_worddeer/bank.dart';
+import 'package:app_worddeer/confetti.dart';
 import 'package:app_worddeer/practice.dart';
 import 'package:app_worddeer/progress.dart';
 import 'package:app_worddeer/sfx.dart';
@@ -277,21 +278,32 @@ void main() {
     await tester.tap(find.text(s.leftBrief[0]));
     await tester.pump(const Duration(milliseconds: 40));
 
-    // 连对要立刻给回执：主功能靠卡片变绿+飞走，这里格子只会灰掉
+    // 连对瞬间要变绿：和主功能配对成功同色，直接跳灰会像「格子被禁用」
+    expect(tester.widget<Text>(find.text(s.left[0])).style?.color, kGreen,
+        reason: '连对瞬间英文变绿');
+    expect(tester.widget<Text>(find.text(s.leftBrief[0])).style?.color, kGreen,
+        reason: '连对瞬间释义变绿');
+    // 纸屑要从这一对的连线中点炸开（同主功能）
+    final overlay =
+        tester.widget<ConfettiOverlay>(find.byType(ConfettiOverlay));
+    expect(overlay.field.length, greaterThan(0), reason: '连对要炸纸屑');
+    // 底部给一句话回执
     expect(find.textContaining('✓ ${s.left[0]}'), findsOneWidget,
-        reason: '连对后标题行右侧要显示「✓ 词 = 释义」');
-    await tester.pump(const Duration(milliseconds: 1500));
+        reason: '连对后底部要显示「✓ 词 = 释义」');
+
+    // 320ms 后回到「用掉了」的灰，回执 1.4s 后收起
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.widget<Text>(find.text(s.left[0])).style?.color, kMuted,
+        reason: '闪完要置灰');
+    expect(tester.widget<Text>(find.text(s.leftBrief[0])).style?.color, kMuted,
+        reason: '闪完要置灰');
+    await tester.pump(const Duration(milliseconds: 1100));
     expect(find.textContaining('✓ ${s.left[0]}'), findsNothing,
         reason: '回执 1.4s 后收起，别一直挂着');
 
     // 只绿左边是 bug：右边那格必须同样锁定，否则用户看不出哪些中文已用掉
     expect(cell(tester, 0, 0).onTap, isNull, reason: '左列连对后不能再点');
     expect(cell(tester, 1, r).onTap, isNull, reason: '右列连对后也要锁');
-    // 连对 = 用掉了，要置灰退到背景里，不能还亮着绿
-    expect(tester.widget<Text>(find.text(s.left[0])).style?.color, kMuted,
-        reason: '连对的英文要置灰');
-    expect(tester.widget<Text>(find.text(s.leftBrief[0])).style?.color, kMuted,
-        reason: '连对的释义要置灰');
     // 置灰已经说明「用掉了」，格子里不再加勾
     expect(find.byIcon(Icons.check_rounded), findsNothing,
         reason: '已连对的格子不加勾');
