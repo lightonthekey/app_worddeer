@@ -824,9 +824,10 @@ class _PracticePageState extends State<PracticePage> {
     final blanks = _s.blanks;
     final typed = _fillCtl.text.toLowerCase();
     final n = _w.en.length;
-    // 长词缩一档，否则 18 字母会被折成三行、从词中间断开
-    final side = n >= 16 ? 26.0 : (n >= 13 ? 32.0 : 38.0);
-    final gap = n >= 16 ? 4.0 : (n >= 13 ? 5.0 : 7.0);
+    // 字母格要紧凑：一格一个字母，格子做宽了整词会散成「一排放着几个方块」，
+    // 看不出是一个词。长词再缩一档，否则 18 字母会被折成三行、从词中间断开。
+    final side = n >= 16 ? 22.0 : (n >= 12 ? 26.0 : 30.0);
+    final gap = n >= 16 ? 3.0 : (n >= 12 ? 4.0 : 4.5);
 
     var k = 0; // 已填到第几个空
     final cells = <Widget>[];
@@ -835,7 +836,7 @@ class _PracticePageState extends State<PracticePage> {
       if (!RegExp(r'[a-zA-Z]').hasMatch(c)) {
         // 连字符 / 空格 / 撇号：固定显示，不占输入位
         cells.add(SizedBox(
-          width: 14,
+          width: 10,
           child: Center(
             child: Text(c,
                 style: TextStyle(
@@ -853,8 +854,9 @@ class _PracticePageState extends State<PracticePage> {
       if (isBlank) k++;
 
       cells.add(Container(
+        key: ValueKey('slot$i'),
         width: side,
-        height: side + 10,
+        height: side + 8,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: isBlank
@@ -862,7 +864,7 @@ class _PracticePageState extends State<PracticePage> {
                   ? kRed.withValues(alpha: 0.08)
                   : (ok ? kGreen.withValues(alpha: 0.08) : kPrimary.withValues(alpha: 0.06)))
               : kCard,
-          borderRadius: BorderRadius.circular(side >= 34 ? 11 : 8),
+          borderRadius: BorderRadius.circular(side >= 28 ? 8 : 7),
           border: Border.all(
             color: bad
                 ? kRed.withValues(alpha: 0.5)
@@ -875,7 +877,7 @@ class _PracticePageState extends State<PracticePage> {
         child: Text(
           shown,
           style: TextStyle(
-            fontSize: side >= 34 ? 21 : (side >= 30 ? 18 : 15),
+            fontSize: side >= 30 ? 19 : (side >= 26 ? 17 : 15),
             fontWeight: FontWeight.w500,
             color: bad ? kRed : (isBlank ? kPrimaryDeep : kInk),
           ),
@@ -911,11 +913,15 @@ class _PracticePageState extends State<PracticePage> {
           label: '补全拼写，点这里开始输入',
           child: GestureDetector(
             onTap: () => _fillFocus.requestFocus(),
-            child: Wrap(
-              alignment: WrapAlignment.center,
-              spacing: gap,
-              runSpacing: gap + 2,
-              children: cells,
+            child: Padding(
+              // 18 字母的词正好能把一行填满，留 6px 免得贴到屏幕边
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                spacing: gap,
+                runSpacing: gap + 2,
+                children: cells,
+              ),
             ),
           ),
         ),
@@ -1163,9 +1169,11 @@ class _PracticePageState extends State<PracticePage> {
     Color bg = kCard;
     Color fg = kInk;
     if (hit) {
-      border = kGreen.withValues(alpha: 0.5);
-      bg = kGreen.withValues(alpha: 0.08);
-      fg = kGreen;
+      // 连对的这一对「用掉了」——置灰退到背景里，不再抢注意力。
+      // 仍留一个 ✓：只靠颜色区分「已用/未用」，色弱用户看不出来。
+      border = kLine;
+      bg = kN1;
+      fg = kMuted;
     } else if (miss) {
       border = kRed.withValues(alpha: 0.5);
       bg = kRed.withValues(alpha: 0.07);
@@ -1191,14 +1199,14 @@ class _PracticePageState extends State<PracticePage> {
           decoration: BoxDecoration(
             color: bg,
             borderRadius: BorderRadius.circular(13),
-            border: Border.all(color: border, width: hit || miss || sel ? 1.4 : 1),
+            border: Border.all(color: border, width: miss || sel ? 1.4 : 1),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              // 连对了给一个小勾：只靠颜色，色弱用户分不出绿和红
+              // 连对了给一个小勾：只靠颜色，色弱用户分不出灰和绿
               if (hit) ...[
-                Icon(Icons.check_rounded, size: 14, color: kGreen),
+                Icon(Icons.check_rounded, size: 14, color: kMuted),
                 const SizedBox(width: 4),
               ],
               Flexible(

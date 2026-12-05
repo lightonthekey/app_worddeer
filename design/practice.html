@@ -172,24 +172,25 @@ body{
 
 /* 拼写格子 */
 .slots{
-  margin-top:22px;display:flex;justify-content:center;gap:7px;flex-wrap:wrap;
+  margin-top:22px;display:flex;justify-content:center;gap:4.5px;flex-wrap:wrap;
 }
+/* 一格一个字母：格子做宽了整词会散成「一排放着几个方块」，看不出是一个词 */
 .slot{
-  width:38px;height:48px;border-radius:11px;border:1px solid var(--line);
+  width:30px;height:38px;border-radius:8px;border:1px solid var(--line);
   background:var(--card);display:grid;place-items:center;
-  font-size:22px;font-weight:500;color:var(--ink);
+  font-size:19px;font-weight:500;color:var(--ink);
 }
 .slot.blank{border:1px dashed var(--primary);background:var(--primary-50)}
 /* 长词自适应：13–15 字母、16+ 字母各缩一档，尽量只折成两行，
    否则 18 字母的词会被折成三行、从中间断开，看不出是整个词 */
-.slots.mid{gap:5px}
-.slots.mid .slot{width:32px;height:42px;border-radius:9px;font-size:19px}
-.slots.long{gap:4px}
-.slots.long .slot{width:26px;height:36px;border-radius:8px;font-size:16px}
+.slots.mid{gap:4px}
+.slots.mid .slot{width:26px;height:34px;border-radius:7px;font-size:17px}
+.slots.long{gap:3px}
+.slots.long .slot{width:22px;height:30px;border-radius:7px;font-size:15px}
 .slot input::placeholder{color:var(--pri-line);font-weight:400}
 .slot input{
   width:100%;height:100%;border:0;background:none;text-align:center;
-  font-family:inherit;font-size:22px;font-weight:600;color:var(--primary-deep);
+  font-family:inherit;font-size:19px;font-weight:600;color:var(--primary-deep);
   outline:none;text-transform:lowercase;padding:0;
 }
 .slot.blank.ok{border-color:rgba(46,158,99,.55);background:rgba(46,158,99,.10)}
@@ -238,10 +239,10 @@ body{
 .lk:active{background:var(--n1)}
 .lk.sel{border-color:var(--primary);background:var(--primary-50);color:var(--primary-deep)}
 .lk.hit{
-  border-color:rgba(46,158,99,.55);background:rgba(46,158,99,.08);color:var(--ok);
+  border-color:var(--line);background:var(--n1);color:var(--muted);
   pointer-events:none;justify-content:center;gap:4px;
 }
-/* 连对的那一格两边都变绿 + 打勾：只靠颜色，色弱分不出绿和红 */
+/* 连对的一对「用掉了」——置灰退到背景里，只留一个 ✓ 说明它已经配好 */
 .lk.hit::before{content:'✓';font-size:12px;line-height:1}
 .lk.miss{border-color:rgba(217,83,79,.45);background:rgba(217,83,79,.06);color:var(--bad)}
 .lk.gone{visibility:hidden}
@@ -584,7 +585,7 @@ function askHtml(key){
         return `<div class="slot blank ${mark}" data-i="${i}"><input maxlength="1" value="${v}" placeholder="?" data-i="${i}"${dis}></div>`;
       }).join('');
       const n = w.en.length;
-      const fit = n >= 16 ? ' long' : (n >= 13 ? ' mid' : '');
+      const fit = n >= 16 ? ' long' : (n >= 12 ? ' mid' : '');
       return `<div class="card">
         <div class="zh">${w.zh}</div>
         <div class="detail">${w.detail}</div>

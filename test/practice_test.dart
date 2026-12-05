@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:app_worddeer/bank.dart';
 import 'package:app_worddeer/practice.dart';
 import 'package:app_worddeer/progress.dart';
+import 'package:app_worddeer/ui.dart';
 
 /// 「练一下这个词」的四套练习链。
 ///
@@ -208,6 +209,21 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('补全拼写：字母格紧凑（5 字母整排不超 200px）', (tester) async {
+    await mount(tester);
+    await tester.tap(find.text('跳过')); // choice → fill
+    await tester.pump();
+
+    final n = target().en.length;
+    final first = tester.getRect(find.byKey(const ValueKey('slot0')));
+    final last = tester.getRect(find.byKey(ValueKey('slot${n - 1}')));
+    final span = last.right - first.left;
+    expect(span, lessThan(200), reason: '格子做宽了整词会散成一排方块，认不出是一个词');
+    expect(span, greaterThan(120), reason: '太挤会看不清字母');
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('全部跳过 → 完成页只有一个「继续」', (tester) async {
     await mount(tester);
 
@@ -252,6 +268,11 @@ void main() {
     // 只绿左边是 bug：右边那格必须同样锁定，否则用户看不出哪些中文已用掉
     expect(cell(tester, 0, 0).onTap, isNull, reason: '左列连对后不能再点');
     expect(cell(tester, 1, r).onTap, isNull, reason: '右列连对后也要锁');
+    // 连对 = 用掉了，要置灰退到背景里，不能还亮着绿
+    expect(tester.widget<Text>(find.text(s.left[0])).style?.color, kMuted,
+        reason: '连对的英文要置灰');
+    expect(tester.widget<Text>(find.text(s.leftBrief[0])).style?.color, kMuted,
+        reason: '连对的释义要置灰');
     expect(find.byIcon(Icons.check_rounded), findsNWidgets(2),
         reason: '两侧各给一个小勾，色弱也能分辨');
 
