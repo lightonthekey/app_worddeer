@@ -1,0 +1,1255 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'audio.dart';
+import 'bank.dart';
+import 'progress.dart';
+import 'ui.dart';
+
+/// 「练一下这个词」的题型。
+///
+/// 和 [SessionPage] 的 `QType` 分开：那个是每日队列（一题一词、答完就过），
+/// 这个是单词语境下的多步练习链（同一个词连做 4~5 种），状态机不一样，
+/// 混在一个枚举里会让 session 的 switch 被迫处理用不到的题型。
+enum PType {
+  /// 看词选义（英 → 中，四选一）
+  choice,
+
+  /// 听音选义（听 → 中，四选一）
+  listen,
+
+  /// 看义选词（中 → 英，四选一）
+  rev,
+
+  /// 补全拼写（挖 1~3 个字母）
+  fill,
+
+  /// 完整默写（中 → 英，全拼）
+  spell,
+
+  /// 例句填空（语境里填这个词）
+  cloze,
+
+  /// 词义连线（4 对）
+  link,
+}
+
+/// 一道题的全部预生成数据。
+///
+/// 关键：**所有随机都在建链时做完**（选项、挖空位置、连线两列的落位），
+/// 渲染只读不算。否则 `setState` 一次就重洗一次牌，用户刚记住的位置全变 ——
+/// 连线题以前在原型里就是这么错的。
+class PStep {
+  final PType type;
+
+  /// choice / listen / rev 的四个选项（已含答案、已打乱）
+  final List<String> options;
+
+  /// fill：要填的字母下标（只落在字母上，连字符/空格不挖）
+  final List<int> blanks;
+
+  /// link：左列英文、对应的中文、右列（存 left 下标，已打乱）
+  final List<String> left;
+  final List<String> leftBrief;
+  final List<int> right;
+
+  /// cloze：句子被挖空后的前后两段
+  final String s1;
+  final String s2;
+
+  const PStep({
+    required this.type,
+    this.options = const [],
+    this.blanks = const [],
+    this.left = const [],
+    this.leftBrief = const [],
+    this.right = const [],
+    this.s1 = '',
+    this.s2 = '',
+  });
+}
+
+/// 例句语料。
+///
+/// 后台词库现在没有例句列（`Word` 只有 8 个字段），所以这里是空的，
+/// 「例句填空」会自动降级成「补全拼写」—— 宁可少一种练法，也不能出一道空题。
+/// 语料到位后往 [_s] 里填 `en -> (前半句, 后半句)`，第 2、4 套会自动启用 cloze。
+class ExampleBank {
+  ExampleBank._();
+
+  static const Map<String, List<String>> _s = {};
+
+  static bool has(String en) => _s.containsKey(en);
+
+  static List<String>? of(String en) => _s[en];
+}
+
+/// 四套练习链 + 出题数据生成。
+class PracticePlan {
+  PracticePlan._();
+
+  /// 4 套：两套 4 种、两套 5 种。
+  ///
+  /// 三条约束：① 每套都有「完整默写」（唯一的纯产出，判断到底会不会写）；
+  /// ② 每套强度配平（不会出现一套里三个打字题连在一起）；
+  /// ③ 第 2 套故意不从「看词选义」开场，从听开始，体感差异最大。
+  static const List<List<PType>> sets = [
+    [PType.choice, PType.fill, PType.spell, PType.link],
+    [PType.listen, PType.rev, PType.cloze, PType.spell],
+    [PType.choice, PType.listen, PType.fill, PType.spell, PType.link],
+    [PType.choice, PType.rev, PType.cloze, PType.spell, PType.link],
+  ];
+
+  /// 上次用过哪套（进程内）。连点两次「练一下」不会撞同一套。
+  static int _last = -1;
+
+  static int pickSet(Random rnd) {
+    if (_last < 0) return _last = rnd.nextInt(sets.length);
+    // 在「除上次以外」的集合里均匀取，避免 4 套时总在 1/3 之间跳
+    var n = rnd.nextInt(sets.length - 1);
+    if (n >= _last) n++;
+    return _last = n;
+  }
+
+  static List<PStep> build(Word w, {int? setNo, Random? random}) {
+    final rnd = random ?? Random();
+    final n = setNo ?? pickSet(rnd);
+    _last = n;
+    return [for (final t in sets[n]) _step(_downgrade(t, w), w, rnd)];
+  }
+
+  /// 数据缺口降级：没有例句就把 cloze 换成 fill，题型位置不变。
+  static PType _downgrade(PType t, Word w) =>
+      t == PType.cloze && !ExampleBank.has(w.en) ? PType.fill : t;
+
+  static PStep _step(PType t, Word w, Random rnd) {
+    switch (t) {
+      case PType.choice:
+      case PType.listen:
+        return PStep(type: t, options: _options(w, rnd, english: false));
+      case PType.rev:
+        return PStep(type: t, options: _options(w, rnd, english: true));
+      case PType.fill:
+        return PStep(type: t, blanks: blanksOf(w, rnd));
+      case PType.spell:
+        return const PStep(type: PType.spell);
+      case PType.cloze:
+        final e = ExampleBank.of(w.en);
+        return PStep(
+          type: PType.cloze,
+          s1: e?[0] ?? '',
+          s2: e?[1] ?? '',
+        );
+      case PType.link:
+        final words = [w, ..._others(w, rnd, 3)]..shuffle(rnd);
+        return PStep(
+          type: PType.link,
+          left: [for (final x in words) x.en],
+          leftBrief: [for (final x in words) x.brief],
+          right: List.generate(words.length, (i) => i)..shuffle(rnd),
+        );
+    }
+  }
+
+  /// 挖空位置：首字母永远给出，只在字母上挖，连字符/空格/撇号跳过。
+  ///
+  /// 长度分档（1/2/3 个）是按「A1 觉得全默写太难」设计的台阶：
+  /// 短词挖一个，长词挖三个，难度都落在「想一下能想起来」。
+  static List<int> blanksOf(Word w, Random rnd) {
+    final letters = <int>[
+      for (var i = 1; i < w.en.length; i++)
+        if (RegExp(r'[a-zA-Z]').hasMatch(w.en[i])) i,
+    ];
+    if (letters.isEmpty) return const [];
+    final n = w.en.length <= 4 ? 1 : (w.en.length <= 7 ? 2 : 3);
+    letters.shuffle(rnd);
+    final picked = letters.take(min(n, letters.length)).toList()..sort();
+    return picked;
+  }
+
+  /// 四个选项（含答案，已打乱）。按 `brief` 去重 ——
+  /// 词库里有 682 个重复释义，不去重会出现两个一模一样的选项。
+  static List<String> _options(Word w, Random rnd, {required bool english}) {
+    final pool = <String>{english ? w.en : w.brief};
+    final same = WordBank.I.byLevel[w.lv] ?? WordBank.I.words;
+    var guard = 0;
+    while (pool.length < 4 && guard < 400 && same.isNotEmpty) {
+      guard++;
+      final c = same[rnd.nextInt(same.length)];
+      if (c.en == w.en) continue;
+      pool.add(english ? c.en : c.brief);
+    }
+    return pool.toList()..shuffle(rnd);
+  }
+
+  static List<Word> _others(Word w, Random rnd, int n) {
+    final same = WordBank.I.byLevel[w.lv] ?? WordBank.I.words;
+    final out = <Word>[];
+    final seenEn = {w.en};
+    final seenBrief = {w.brief};
+    var guard = 0;
+    while (out.length < n && guard < 400 && same.isNotEmpty) {
+      guard++;
+      final c = same[rnd.nextInt(same.length)];
+      if (!seenEn.add(c.en)) continue;
+      if (!seenBrief.add(c.brief)) continue; // 释义相同连起来会有歧义
+      out.add(c);
+    }
+    return out;
+  }
+}
+
+/// 「练一下 · word」：同一个词连做 4~5 种练法。
+///
+/// 交互约定（产品定稿）：
+/// - 答对：闪一行「✓ 答对了」，0.85 秒自动进下一题，不用点。
+/// - 答错：只把选错的那项标红，0.8 秒后**原地恢复**让用户重做，不跳题、不显示答案。
+/// - 不想做：底部「跳过」只跳当前这一种。
+/// - 练完：只有一个「继续」回词条。
+class PracticePage extends StatefulWidget {
+  const PracticePage({
+    super.key,
+    required this.word,
+    this.setNo,
+    this.random,
+  });
+
+  final Word word;
+
+  /// 指定第几套（0 起）。不传就随机，且不与上次重复。
+  final int? setNo;
+
+  /// 出题随机源。只为测试可复现，正式调用不传。
+  final Random? random;
+
+  @override
+  State<PracticePage> createState() => _PracticePageState();
+}
+
+class _PracticePageState extends State<PracticePage> {
+  static const _autoNext = Duration(milliseconds: 850);
+  static const _wrongHold = Duration(milliseconds: 800);
+
+  late final List<PStep> _steps;
+
+  int _i = 0;
+  bool _finished = false;
+
+  /// 当前题答对（绿色一闪）
+  bool _right = false;
+
+  /// 当前题答错（红色一闪，随后原地恢复）
+  bool _wrongNow = false;
+
+  String _picked = '';
+
+  int _wrongCount = 0;
+  int _skipped = 0;
+
+  /// 错过的题号。同一步反复错只记一次，否则统计会被刷爆
+  final Set<int> _wrongSteps = {};
+
+  Set<int> _linkHit = {};
+  int? _linkSel;
+  int? _missL;
+  int? _missR;
+
+  final _spellCtl = TextEditingController();
+  final _spellFocus = FocusNode();
+
+  /// 补全拼写用一个隐藏输入框收字，字母格只做展示。
+  /// 逐格 TextField 要管 18 个 controller + 焦点跳转 + 退格回退，
+  /// 而单输入框天然支持退格和输入法，槽位照样一格格填。
+  final _fillCtl = TextEditingController();
+  final _fillFocus = FocusNode();
+
+  Timer? _timer;
+  final _start = DateTime.now();
+
+  Word get _w => widget.word;
+  PStep get _s => _steps[_i];
+
+  @override
+  void initState() {
+    super.initState();
+    _steps = PracticePlan.build(_w, setNo: widget.setNo, random: widget.random);
+    Voice.prefetch([_w.en]);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _s.type == PType.listen) Voice.say(_w.en);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _spellCtl.dispose();
+    _spellFocus.dispose();
+    _fillCtl.dispose();
+    _fillFocus.dispose();
+    super.dispose();
+  }
+
+  // ---------------- 判定 ----------------
+
+  void _submit(bool ok) {
+    if (_right || _wrongNow) return;
+    if (ok) {
+      HapticFeedback.lightImpact();
+      setState(() => _right = true);
+      _timer = Timer(_autoNext, _next);
+      return;
+    }
+
+    // 答错：本步第一次错才降档（降档是纠错，答对不升档 —— 升档要完整关卡的证据）
+    if (_wrongSteps.add(_i)) {
+      _wrongCount++;
+      if (_wrongSteps.length == 1) {
+        Progress.I.grade(_w, 0, isNew: !Progress.I.states.containsKey(_w.en));
+      }
+    }
+    HapticFeedback.mediumImpact();
+    setState(() => _wrongNow = true);
+    _timer = Timer(_wrongHold, _restore);
+  }
+
+  /// 答错后恢复原样：只清本题的作答状态，不重新出题（否则选项会换一批）。
+  void _restore() {
+    if (!mounted) return;
+    setState(() {
+      _wrongNow = false;
+      _picked = '';
+      _missL = null;
+      _missR = null;
+      _fillCtl.clear();
+      _spellCtl.clear();
+    });
+    if (_s.type == PType.fill) _fillFocus.requestFocus();
+  }
+
+  void _next() {
+    _timer?.cancel();
+    if (_i + 1 >= _steps.length) {
+      Progress.I.save();
+      setState(() => _finished = true);
+      return;
+    }
+    setState(() {
+      _i++;
+      _right = false;
+      _wrongNow = false;
+      _picked = '';
+      _linkHit = {};
+      _linkSel = null;
+      _missL = null;
+      _missR = null;
+      _fillCtl.clear();
+      _spellCtl.clear();
+    });
+    if (_s.type == PType.listen) Voice.say(_w.en);
+    if (_s.type == PType.fill) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _fillFocus.requestFocus();
+      });
+    }
+  }
+
+  void _skip() {
+    _skipped++;
+    _next();
+  }
+
+  void _checkFill() {
+    final typed = _fillCtl.text.toLowerCase();
+    final blanks = _s.blanks;
+    var ok = typed.length == blanks.length;
+    if (ok) {
+      for (var k = 0; k < blanks.length; k++) {
+        if (typed[k] != _w.en[blanks[k]].toLowerCase()) {
+          ok = false;
+          break;
+        }
+      }
+    }
+    _submit(ok);
+  }
+
+  void _checkSpell() {
+    _submit(_spellCtl.text.trim().toLowerCase() == _w.en.toLowerCase() ||
+        _spellCtl.text.trim().toLowerCase() == _w.norm);
+  }
+
+  void _tapLink(int side, int idx) {
+    if (_right || _wrongNow) return;
+    if (side == 0) {
+      if (_linkHit.contains(idx)) return;
+      setState(() => _linkSel = idx);
+      return;
+    }
+    final l = _linkSel;
+    if (l == null) return;
+    if (_s.right[idx] == l) {
+      HapticFeedback.selectionClick();
+      setState(() {
+        _linkHit.add(l);
+        _linkSel = null;
+      });
+      if (_linkHit.length == _s.left.length) _submit(true);
+    } else {
+      setState(() {
+        _missL = l;
+        _missR = idx;
+        _linkSel = null;
+      });
+      _submit(false);
+    }
+  }
+
+  // ---------------- 界面 ----------------
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: kBg,
+      appBar: AppBar(
+        backgroundColor: kBg,
+        elevation: 0,
+        title: Text(_finished ? '练习完成' : '练一下 · ${_w.en}',
+            style: TextStyle(
+                fontSize: 16, fontWeight: FontWeight.w600, color: kInk)),
+        leading: IconButton(
+          icon: Icon(Icons.close, color: kMuted),
+          onPressed: () {
+            Progress.I.save();
+            Navigator.of(context).pop();
+          },
+        ),
+      ),
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: _finished ? _summary() : _body(),
+        ),
+      ),
+    );
+  }
+
+  Widget _body() {
+    return Column(
+      children: [
+        _dots(),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, box) => SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 6, 20, 20),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: box.maxHeight - 26),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [_question()],
+                ),
+              ),
+            ),
+          ),
+        ),
+        _footer(),
+      ],
+    );
+  }
+
+  /// 进度点：已过实心、当前空心。比进度条轻，也不会让人以为「还有 20 题」。
+  Widget _dots() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 2, 20, 10),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          for (var k = 0; k < _steps.length; k++)
+            Container(
+              width: k == _i ? 9 : 7,
+              height: k == _i ? 9 : 7,
+              margin: const EdgeInsets.symmetric(horizontal: 3.5),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: k < _i
+                    ? kPrimary
+                    : (k == _i ? Colors.transparent : kN2),
+                border: k == _i
+                    ? Border.all(color: kPrimary, width: 1.6)
+                    : null,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _footer() {
+    final kb = MediaQuery.viewInsetsOf(context).bottom;
+    final safe = MediaQuery.paddingOf(context).bottom;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: kBg,
+        border: Border(top: BorderSide(color: kLine.withValues(alpha: 0.7))),
+      ),
+      child: Padding(
+        // 键盘弹起时只留一点点：那 80 多 px 的抬升是给「无键盘」算的，
+        // 键盘一开再抬就顶到屏幕中间了。收起时抬到拇指区（屏高约 82%）。
+        padding: EdgeInsets.fromLTRB(20, 12, 20, kb > 0 ? 10 : 72 + safe),
+        child: _bottomBar(),
+      ),
+    );
+  }
+
+  Widget _bottomBar() {
+    if (_right) {
+      final last = _i >= _steps.length - 1;
+      return Container(
+        height: 48,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        decoration: BoxDecoration(
+          color: kGreen.withValues(alpha: 0.09),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: kGreen.withValues(alpha: 0.3)),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.check_circle_rounded, size: 19, color: kGreen),
+            const SizedBox(width: 8),
+            Text('答对了',
+                style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: kGreen)),
+            const Spacer(),
+            Text(last ? '即将完成' : '自动进入下一题',
+                style: TextStyle(fontSize: 11.5, color: kMuted)),
+          ],
+        ),
+      );
+    }
+
+    final t = _s.type;
+    if (!_wrongNow && (t == PType.spell || t == PType.cloze)) {
+      // 打字题也要留出口：用户不想默写时不能只能靠关页面退出
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _bigButton('提交', _checkSpell),
+          const SizedBox(height: 4),
+          TextButton(
+            onPressed: _skip,
+            style: TextButton.styleFrom(foregroundColor: kMuted),
+            child: const Text('跳过', style: TextStyle(fontSize: 13.5)),
+          ),
+        ],
+      );
+    }
+
+    final legend = _wrongNow
+        ? '答错了，马上恢复原样重做 · 或跳过'
+        : (t == PType.fill
+            ? '填满后自动检查 · 或跳过'
+            : (t == PType.link ? '连完全部 4 对继续 · 或跳过' : '选一个答案，或跳过'));
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width: double.infinity,
+          height: 48,
+          child: OutlinedButton(
+            onPressed: _skip,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: kMuted,
+              side: BorderSide(color: kLine),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14)),
+            ),
+            child: const Text('跳过',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(legend, style: TextStyle(fontSize: 11.5, color: kMuted)),
+      ],
+    );
+  }
+
+  Widget _bigButton(String label, VoidCallback onTap) {
+    return SizedBox(
+      width: double.infinity,
+      height: 50,
+      child: ElevatedButton(
+        onPressed: onTap,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: kPrimary,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        ),
+        child: Text(label,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+      ),
+    );
+  }
+
+  Widget _card({required Widget child, double minH = 0}) {
+    return Container(
+      constraints: BoxConstraints(minHeight: minH),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
+      decoration: BoxDecoration(
+        color: kCard,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: kLine),
+      ),
+      child: child,
+    );
+  }
+
+  Widget _question() {
+    switch (_s.type) {
+      case PType.choice:
+        return _choiceLike();
+      case PType.listen:
+        return _listen();
+      case PType.rev:
+        return _choiceLike();
+      case PType.fill:
+        return _fill();
+      case PType.spell:
+        return _spell();
+      case PType.cloze:
+        return _cloze();
+      case PType.link:
+        return _link();
+    }
+  }
+
+  // 看词选义 / 看义选词：同一套骨架，题干和选项方向不同
+  Widget _choiceLike() {
+    final rev = _s.type == PType.rev;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _card(
+          child: Column(
+            children: [
+              Text(rev ? _w.brief : _w.en,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      fontSize: rev ? 30 : 34,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.2,
+                      color: kInk)),
+              if (!rev && _w.phUs.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 7),
+                  child: Text(_w.phUs,
+                      style: TextStyle(fontSize: 13, color: kMuted)),
+                ),
+              if (rev && _w.detail.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(_w.detail,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 12, color: kMuted, height: 1.5)),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        for (final o in _s.options)
+          _tile(
+            text: o,
+            isAnswer: o == (rev ? _w.en : _w.brief),
+            picked: _picked == o,
+            onTap: () {
+              setState(() => _picked = o);
+              _submit(o == (rev ? _w.en : _w.brief));
+            },
+          ),
+      ],
+    );
+  }
+
+  Widget _listen() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _card(
+          child: Column(
+            children: [
+              Semantics(
+                button: true,
+                label: '播放发音',
+                child: GestureDetector(
+                  onTap: () => Voice.say(_w.en),
+                  child: Container(
+                    width: 72,
+                    height: 72,
+                    decoration: BoxDecoration(
+                      color: kPrimary.withValues(alpha: 0.1),
+                      shape: BoxShape.circle,
+                    ),
+                    child:
+                        Icon(Icons.volume_up_rounded, size: 34, color: kPrimary),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text('点击重听', style: TextStyle(fontSize: 12, color: kMuted)),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        for (final o in _s.options)
+          _tile(
+            text: o,
+            isAnswer: o == _w.brief,
+            picked: _picked == o,
+            onTap: () {
+              setState(() => _picked = o);
+              _submit(o == _w.brief);
+            },
+          ),
+      ],
+    );
+  }
+
+  Widget _tile({
+    required String text,
+    required bool isAnswer,
+    required bool picked,
+    required VoidCallback onTap,
+  }) {
+    // 答对只标绿自己选的那项；答错只标红自己选的那项 —— 正确项绝不亮，
+    // 否则等于把答案直接送出去。
+    final green = _right && isAnswer;
+    final red = _wrongNow && picked;
+
+    Color border = kLine;
+    Color bg = kCard;
+    Color fg = kInk;
+    if (green) {
+      border = kGreen.withValues(alpha: 0.55);
+      bg = kGreen.withValues(alpha: 0.08);
+      fg = kGreen;
+    } else if (red) {
+      border = kRed.withValues(alpha: 0.5);
+      bg = kRed.withValues(alpha: 0.07);
+      fg = kRed;
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 9),
+      child: Semantics(
+        button: true,
+        enabled: !_right && !_wrongNow,
+        selected: picked,
+        label: green
+            ? '正确答案：$text'
+            : (red ? '你选的：$text，不对' : text),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(15),
+          onTap: (_right || _wrongNow) ? null : onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 52),
+            padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 14),
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(15),
+              border: Border.all(color: border, width: green || red ? 1.4 : 1),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(text,
+                      style: TextStyle(fontSize: 15, color: fg, height: 1.3)),
+                ),
+                if (green)
+                  Icon(Icons.check_circle_rounded, size: 19, color: kGreen)
+                else if (red)
+                  Icon(Icons.cancel_rounded, size: 19, color: kRed),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ---------------- 补全拼写 ----------------
+
+  Widget _fill() {
+    final blanks = _s.blanks;
+    final typed = _fillCtl.text.toLowerCase();
+    final n = _w.en.length;
+    // 长词缩一档，否则 18 字母会被折成三行、从词中间断开
+    final side = n >= 16 ? 26.0 : (n >= 13 ? 32.0 : 38.0);
+    final gap = n >= 16 ? 4.0 : (n >= 13 ? 5.0 : 7.0);
+
+    var k = 0; // 已填到第几个空
+    final cells = <Widget>[];
+    for (var i = 0; i < n; i++) {
+      final c = _w.en[i];
+      if (!RegExp(r'[a-zA-Z]').hasMatch(c)) {
+        // 连字符 / 空格 / 撇号：固定显示，不占输入位
+        cells.add(SizedBox(
+          width: 14,
+          child: Center(
+            child: Text(c,
+                style: TextStyle(
+                    fontSize: 20, fontWeight: FontWeight.w600, color: kMuted)),
+          ),
+        ));
+        continue;
+      }
+      final isBlank = blanks.contains(i);
+      final shown = isBlank
+          ? (k < typed.length ? typed[k] : '')
+          : c;
+      final ok = isBlank && _right && shown.isNotEmpty;
+      final bad = isBlank && _wrongNow && shown.isNotEmpty;
+      if (isBlank) k++;
+
+      cells.add(Container(
+        width: side,
+        height: side + 10,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: isBlank
+              ? (bad
+                  ? kRed.withValues(alpha: 0.08)
+                  : (ok ? kGreen.withValues(alpha: 0.08) : kPrimary.withValues(alpha: 0.06)))
+              : kCard,
+          borderRadius: BorderRadius.circular(side >= 34 ? 11 : 8),
+          border: Border.all(
+            color: bad
+                ? kRed.withValues(alpha: 0.5)
+                : (ok
+                    ? kGreen.withValues(alpha: 0.5)
+                    : (isBlank ? kPrimary.withValues(alpha: 0.45) : kLine)),
+            width: isBlank ? 1.2 : 1,
+          ),
+        ),
+        child: Text(
+          shown,
+          style: TextStyle(
+            fontSize: side >= 34 ? 21 : (side >= 30 ? 18 : 15),
+            fontWeight: FontWeight.w500,
+            color: bad ? kRed : (isBlank ? kPrimaryDeep : kInk),
+          ),
+        ),
+      ));
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _card(
+          child: Column(
+            children: [
+              Text(_w.zh,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      fontSize: 24, fontWeight: FontWeight.w500, color: kInk)),
+              if (_w.detail.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(_w.detail,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 12, color: kMuted, height: 1.5)),
+                ),
+              const SizedBox(height: 8),
+              Text('${_w.en.length} 个字母 · 已给出 ${_w.en.length - blanks.length} 个',
+                  style: TextStyle(fontSize: 12, color: kMuted)),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        Semantics(
+          label: '补全拼写，点这里开始输入',
+          child: GestureDetector(
+            onTap: () => _fillFocus.requestFocus(),
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              spacing: gap,
+              runSpacing: gap + 2,
+              children: cells,
+            ),
+          ),
+        ),
+        // 隐藏输入框：只负责收字符，不占版面
+        SizedBox(
+          width: 1,
+          height: 1,
+          child: TextField(
+            controller: _fillCtl,
+            focusNode: _fillFocus,
+            autofocus: true,
+            showCursor: false,
+            enableInteractiveSelection: false,
+            style: const TextStyle(color: Colors.transparent, fontSize: 1),
+            decoration: const InputDecoration(
+              isCollapsed: true,
+              border: InputBorder.none,
+              contentPadding: EdgeInsets.zero,
+            ),
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp('[a-zA-Z]')),
+              LengthLimitingTextInputFormatter(blanks.length),
+            ],
+            onChanged: (_) {
+              setState(() {});
+              if (_fillCtl.text.length == blanks.length) {
+                _timer?.cancel();
+                _timer = Timer(const Duration(milliseconds: 220), _checkFill);
+              }
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ---------------- 完整默写 ----------------
+
+  Widget _spell() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _card(
+          child: Column(
+            children: [
+              Text(_w.zh,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      fontSize: 26, fontWeight: FontWeight.w500, color: kInk)),
+              if (_w.detail.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(_w.detail,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 12, color: kMuted, height: 1.5)),
+                ),
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  IconButton(
+                    onPressed: () => Voice.say(_w.en),
+                    tooltip: '播放发音',
+                    icon: Icon(Icons.volume_up_rounded,
+                        size: 20, color: kPrimary),
+                  ),
+                  Text('${_w.en.length} 个字母 · 首字母 ${_w.en[0].toUpperCase()}',
+                      style: TextStyle(fontSize: 12, color: kMuted)),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 22),
+        TextField(
+          controller: _spellCtl,
+          focusNode: _spellFocus,
+          autofocus: true,
+          enabled: !_right && !_wrongNow,
+          autocorrect: false,
+          enableSuggestions: false,
+          textInputAction: TextInputAction.done,
+          textCapitalization: TextCapitalization.none,
+          style: const TextStyle(
+              fontSize: 22, letterSpacing: 2, fontWeight: FontWeight.w500),
+          textAlign: TextAlign.center,
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp(r"[a-zA-Z\-\s'’]")),
+          ],
+          onChanged: (_) => setState(() {}),
+          onSubmitted: (_) => _checkSpell(),
+          decoration: _inputDeco(_wrongNow ? kRed : null),
+        ),
+      ],
+    );
+  }
+
+  // ---------------- 例句填空 ----------------
+
+  Widget _cloze() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text.rich(
+                TextSpan(children: [
+                  TextSpan(text: _s.s1),
+                  WidgetSpan(
+                    alignment: PlaceholderAlignment.baseline,
+                    baseline: TextBaseline.alphabetic,
+                    child: Container(
+                      width: max(78, _w.en.length * 11 + 20),
+                      height: 26,
+                      margin: const EdgeInsets.symmetric(horizontal: 3),
+                      decoration: BoxDecoration(
+                        border: Border(
+                          bottom: BorderSide(
+                            color: _wrongNow
+                                ? kRed.withValues(alpha: 0.5)
+                                : kPrimary.withValues(alpha: 0.45),
+                            width: 2,
+                          ),
+                        ),
+                      ),
+                      child: Center(
+                        child: Text(
+                          _spellCtl.text,
+                          style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color: _wrongNow ? kRed : kPrimaryDeep),
+                        ),
+                      ),
+                    ),
+                  ),
+                  TextSpan(text: _s.s2),
+                ]),
+                style: TextStyle(fontSize: 17, height: 1.7, color: kInk),
+              ),
+              const SizedBox(height: 12),
+              Text('提示：${_w.detail} · ${_w.en.length} 个字母',
+                  style: TextStyle(fontSize: 12, color: kMuted, height: 1.5)),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        TextField(
+          controller: _spellCtl,
+          focusNode: _spellFocus,
+          autofocus: true,
+          enabled: !_right && !_wrongNow,
+          autocorrect: false,
+          enableSuggestions: false,
+          textInputAction: TextInputAction.done,
+          textCapitalization: TextCapitalization.none,
+          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w500),
+          textAlign: TextAlign.center,
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp(r"[a-zA-Z\-\s'’]")),
+          ],
+          onChanged: (_) => setState(() {}),
+          onSubmitted: (_) => _checkSpell(),
+          decoration: _inputDeco(_wrongNow ? kRed : null),
+        ),
+      ],
+    );
+  }
+
+  InputDecoration _inputDeco(Color? bad) {
+    return InputDecoration(
+      hintText: '输入英文单词',
+      hintStyle: TextStyle(fontSize: 15, letterSpacing: 0, color: kN3),
+      filled: true,
+      fillColor: kCard,
+      contentPadding: const EdgeInsets.symmetric(vertical: 16),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: bad ?? kLine, width: bad != null ? 1.4 : 1),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: bad ?? kLine, width: bad != null ? 1.4 : 1),
+      ),
+      disabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(
+            color: bad ?? kLine, width: bad != null ? 1.4 : 1),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: bad ?? kPrimary),
+      ),
+    );
+  }
+
+  // ---------------- 词义连线 ----------------
+
+  Widget _link() {
+    final n = _s.left.length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _card(
+          child: Column(
+            children: [
+              Text('把单词和释义连起来',
+                  style: TextStyle(
+                      fontSize: 15, fontWeight: FontWeight.w700, color: kInk)),
+              const SizedBox(height: 6),
+              Text('$n 对 · 点一个英文，再点它的中文',
+                  style: TextStyle(fontSize: 12, color: kMuted)),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        for (var r = 0; r < n; r++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 9),
+            child: Row(
+              children: [
+                Expanded(child: _linkCell(side: 0, idx: r)),
+                const SizedBox(width: 10),
+                Expanded(child: _linkCell(side: 1, idx: r)),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _linkCell({required int side, required int idx}) {
+    // side 0 = 左列（英文，下标即 left 下标）；1 = 右列（第 idx 个释义）
+    final hit = side == 0 && _linkHit.contains(idx);
+    final sel = side == 0 && _linkSel == idx;
+    final miss = (side == 0 && _missL == idx) || (side == 1 && _missR == idx);
+    final text = side == 0 ? _s.left[idx] : _s.leftBrief[_s.right[idx]];
+
+    Color border = kLine;
+    Color bg = kCard;
+    Color fg = kInk;
+    if (hit) {
+      border = kGreen.withValues(alpha: 0.5);
+      bg = kGreen.withValues(alpha: 0.08);
+      fg = kGreen;
+    } else if (miss) {
+      border = kRed.withValues(alpha: 0.5);
+      bg = kRed.withValues(alpha: 0.07);
+      fg = kRed;
+    } else if (sel) {
+      border = kPrimary;
+      bg = kPrimary.withValues(alpha: 0.08);
+      fg = kPrimaryDeep;
+    }
+
+    return Semantics(
+      button: true,
+      selected: sel || hit,
+      label: (side == 0 ? '英文 $text' : '释义 $text') + (hit ? '，已连对' : ''),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(13),
+        onTap: hit ? null : () => _tapLink(side, idx),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(color: border, width: hit || miss || sel ? 1.4 : 1),
+          ),
+          child: Text(
+            text,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: side == 0 ? 13.5 : 14, color: fg),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ---------------- 完成 ----------------
+
+  Widget _summary() {
+    final secs = DateTime.now().difference(_start).inSeconds;
+    final total = _steps.length;
+    final done = total - _skipped;
+    final mm = secs >= 60 ? '${secs ~/ 60} 分 ${secs % 60} 秒' : '$secs 秒';
+    return SafeArea(
+      top: false,
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            children: [
+              Container(
+                width: 82,
+                height: 82,
+                decoration: BoxDecoration(
+                  color: kGreen.withValues(alpha: 0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.check_rounded, size: 44, color: kGreen),
+              ),
+              const SizedBox(height: 16),
+              Text('${_w.en} 练完了',
+                  style: TextStyle(
+                      fontSize: 20, fontWeight: FontWeight.w700, color: kInk)),
+              const SizedBox(height: 6),
+              Text(
+                _skipped > 0 ? '跳过 $_skipped 种，实际练了 $done 种' : '$total 种练法都过了一遍',
+                style: TextStyle(fontSize: 13, color: kMuted),
+              ),
+              const SizedBox(height: 20),
+              Container(
+                padding: const EdgeInsets.symmetric(vertical: 18),
+                decoration: BoxDecoration(
+                  color: kCard,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: kLine),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    _stat('$done/$total', '练法'),
+                    _stat('$_wrongCount', '答错'),
+                    _stat(mm, '用时'),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 26),
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: ElevatedButton(
+                  onPressed: () => Navigator.of(context).pop(true),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: kPrimary,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16)),
+                  ),
+                  child: const Text('继续',
+                      style:
+                          TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _stat(String v, String label) {
+    return Column(
+      children: [
+        Text(v,
+            style: TextStyle(
+                fontSize: 18, fontWeight: FontWeight.w700, color: kInk)),
+        const SizedBox(height: 2),
+        Text(label, style: TextStyle(fontSize: 11, color: kMuted)),
+      ],
+    );
+  }
+}

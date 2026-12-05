@@ -31,6 +31,19 @@ class Word {
 
   String get levelName => const ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'][lv - 1];
 
+  /// 首义（短）。`zh` 是多义拼接（"牛奶；母乳"），四选一和连线题里
+  /// 一整串塞进一个格子会挤成两行、也没法一眼扫，所以取第一个义项。
+  /// 空数据时退回英文，至少不会显示空白格子。
+  String get brief {
+    final s = zh.split(RegExp(r'[；;，,、]')).first.trim();
+    return s.isEmpty ? en : s;
+  }
+
+  /// 去掉空格/连字符/撇号后的规范形，判分用。
+  /// 词库里有 57 个这样的词（good-looking / o'clock / CD-ROM），
+  /// 用户打 "goodlooking" 也该算对。
+  String get norm => en.toLowerCase().replaceAll(RegExp(r"[\s\-'’]"), '');
+
   /// 宽松解析：词库是后台下发的，格式不完全可控。
   /// 列缺失、类型不对（比如 lv 变成 "A1" 或 "3"）都不该让整份词库解析失败 ——
   /// 一条坏数据只丢掉这一条，其余照常用。`en` 为空的行由调用方跳过。

@@ -130,9 +130,21 @@ class _SessionPageState extends State<SessionPage> {
   String _typed = '';
   final _ctl = TextEditingController();
   final _focus = FocusNode();
+
+  /// 内容区滚动：答对后反馈面板可能落在折叠线以下，
+  /// 要主动滚过去，否则用户只看到按钮、看不到「答对了」。
+  final _scroll = ScrollController();
+
   DateTime _start = DateTime.now();
 
   SessionItem get _item => widget.items[_idx];
+
+  /// 只有一道题：单词详情页的「练一下 · xxx」用它。
+  ///
+  /// 这种场景没有队列可推进，答完就该停在这一页，把「答对了」和这个词
+  /// 留在眼前多看两眼；弹「今天又前进了一步」的结算页纯属多走一步
+  /// （那个页面是给一轮复习/学习收尾用的）。
+  bool get _single => widget.items.length == 1;
 
   @override
   void initState() {
@@ -148,6 +160,7 @@ class _SessionPageState extends State<SessionPage> {
   void dispose() {
     _ctl.dispose();
     _focus.dispose();
+    _scroll.dispose();
     widget.onProgress?.call(_finished ? widget.items.length : _idx);
     appTick.value++;
     super.dispose();
@@ -172,7 +185,10 @@ class _SessionPageState extends State<SessionPage> {
       _revealed = true;
       _correct = ok;
     });
-    if (ok) {
+    _revealFeedback();
+    if (ok && !_single) {
+      // 队列里还有题：答对后停 750ms 让「答对了」闪一下再翻页，保持节奏；
+      // 单题场景不自动翻，见 [_single]。
       Future.delayed(const Duration(milliseconds: 750), () {
         if (mounted && _revealed) _next();
       });
@@ -196,8 +212,29 @@ class _SessionPageState extends State<SessionPage> {
       _typed = '';
       _ctl.clear();
     });
+    if (_scroll.hasClients) _scroll.jumpTo(0);
     widget.onProgress?.call(_idx);
     _maybePlay();
+  }
+
+  /// 反馈面板出屏时滚到它，保证「答对了」和答案一直在视线里。
+  void _revealFeedback() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final pos = _scroll.position;
+      if (pos.maxScrollExtent <= 0) return;
+      _scroll.animateTo(
+        pos.maxScrollExtent,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+      );
+    });
+  }
+
+  /// 单题练完直接回详情页（[WordDetailPage] 会在 pop 后刷新学习记录）
+  void _close() {
+    Progress.I.save();
+    Navigator.of(context).pop(true);
   }
 
   @override
@@ -233,84 +270,132 @@ class _SessionPageState extends State<SessionPage> {
     final total = widget.items.length;
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: LinearProgressIndicator(
-                    value: _idx / total,
-                    minHeight: 7,
-                    backgroundColor: kN1,
-                    valueColor: AlwaysStoppedAnimation(kPrimary),
-                  ),
+        // 单题（练一下）不显示进度条：满屏就一题，那条空槽只会让人以为卡住了
+        if (!_single) _progress(total),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, box) => SingleChildScrollView(
+              controller: _scroll,
+              // 底部 24 是内容与固定操作区之间的呼吸位，别删；
+              // 真正防系统手势条的是 _footer 里的 SafeArea。
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+              child: ConstrainedBox(
+                // 内容比一屏矮时，让题干居中悬在可用空间里，而不是全挤在顶部、
+                // 底下空一大片（单题只有一张卡 + 四个选项时特别明显）。
+                // 比一屏高就正常从头滚，这个 minHeight 不起作用。
+                constraints: BoxConstraints(minHeight: box.maxHeight - 32),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _header(),
+                    const SizedBox(height: 16),
+                    _question(),
+                    if (_revealed) ...[
+                      const SizedBox(height: 16),
+                      _feedback(),
+                    ],
+                  ],
                 ),
               ),
-              const SizedBox(width: 12),
-              Text('${_idx + 1}/$total',
-                  style: TextStyle(fontSize: 12, color: kMuted)),
-            ],
-          ),
-        ),
-        Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _header(),
-                const SizedBox(height: 18),
-                _question(),
-                if (_revealed) ...[const SizedBox(height: 16), _feedback()],
-              ],
             ),
           ),
         ),
-        _bottomBar(),
+        _footer(),
       ],
+    );
+  }
+
+  Widget _progress(int total) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: LinearProgressIndicator(
+                value: _idx / total,
+                minHeight: 7,
+                backgroundColor: kN1,
+                valueColor: AlwaysStoppedAnimation(kPrimary),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Text('${_idx + 1}/$total',
+              style: TextStyle(fontSize: 12, color: kMuted)),
+        ],
+      ),
+    );
+  }
+
+  /// 固定操作区：单独一块底色 + 顶部发丝线，和滚动内容分层。
+  ///
+  /// 关键在 SafeArea（`minimum.bottom = 22`）：全面屏手机底部有 24~34
+  /// 的手势条，光给 padding 16 会让按钮压在手势条底下（以前就是这样）。
+  /// SafeArea 取「系统内边距」和「22」中较大的那个，任何机型都留得出空。
+  Widget _footer() {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: kBg,
+        border: Border(top: BorderSide(color: kLine.withValues(alpha: 0.7))),
+      ),
+      child: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.only(bottom: 22),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+          child: _bottomBar(),
+        ),
+      ),
     );
   }
 
   Widget _header() {
     final w = _item.w;
     final isNew = _item.isNew;
-    return Row(
-      children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-          decoration: BoxDecoration(
-            color: isNew
-                ? kPrimary.withValues(alpha: 0.12)
-                : kGreen.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(20),
+    return SizedBox(
+      height: 36,
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: isNew
+                  ? kPrimary.withValues(alpha: 0.12)
+                  : kGreen.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(isNew ? '新词' : '复习',
+                style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: isNew ? kPrimary : kGreen)),
           ),
-          child: Text(isNew ? '新词' : '复习',
-              style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: isNew ? kPrimary : kGreen)),
-        ),
-        const SizedBox(width: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-          decoration: BoxDecoration(
-            color: kN2,
-            borderRadius: BorderRadius.circular(20),
+          const SizedBox(width: 7),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: kN2,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(w.levelName,
+                style: TextStyle(
+                    fontSize: 11, fontWeight: FontWeight.w600, color: kMuted)),
           ),
-          child: Text(w.levelName,
-              style: TextStyle(
-                  fontSize: 11, fontWeight: FontWeight.w600, color: kMuted)),
-        ),
-        const Spacer(),
-        if (_item.type != QType.listen)
-          IconButton(
-            onPressed: () => Voice.say(w.en),
-            icon: Icon(Icons.volume_up_rounded, color: kPrimary, size: 22),
-            tooltip: '发音',
-          ),
-      ],
+          const Spacer(),
+          if (_item.type != QType.listen)
+            IconButton(
+              onPressed: () => Voice.say(w.en),
+              icon: Icon(Icons.volume_up_rounded, color: kPrimary, size: 21),
+              tooltip: '发音',
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+            ),
+        ],
+      ),
     );
   }
 
@@ -327,13 +412,13 @@ class _SessionPageState extends State<SessionPage> {
     }
   }
 
-  Widget _card({required Widget child, double minH = 200}) {
+  Widget _card({required Widget child, double minH = 0}) {
     return Container(
       constraints: BoxConstraints(minHeight: minH),
-      padding: const EdgeInsets.all(22),
+      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 26),
       decoration: BoxDecoration(
         color: kCard,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(22),
         border: Border.all(color: kLine),
       ),
       child: child,
@@ -350,7 +435,7 @@ class _SessionPageState extends State<SessionPage> {
           Text(w.en,
               textAlign: TextAlign.center,
               style: TextStyle(
-                  fontSize: 38, fontWeight: FontWeight.w700, color: kInk)),
+                  fontSize: 38, fontWeight: FontWeight.w600, color: kInk)),
           if (w.phUs.isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(w.phUs,
@@ -368,7 +453,7 @@ class _SessionPageState extends State<SessionPage> {
             Text(w.zh,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                    fontSize: 22, fontWeight: FontWeight.w600, color: kInk)),
+                    fontSize: 22, fontWeight: FontWeight.w500, color: kInk)),
             if (w.detail.isNotEmpty) ...[
               const SizedBox(height: 8),
               Text(w.detail,
@@ -393,24 +478,25 @@ class _SessionPageState extends State<SessionPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _card(
-          minH: 120,
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Text(w.en,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                      fontSize: 32, fontWeight: FontWeight.w700, color: kInk)),
+                      fontSize: 34,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.2,
+                      color: kInk)),
               if (w.phUs.isNotEmpty)
                 Padding(
-                  padding: const EdgeInsets.only(top: 6),
+                  padding: const EdgeInsets.only(top: 7),
                   child: Text(w.phUs,
                       style: TextStyle(fontSize: 13, color: kMuted)),
                 ),
             ],
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
         ..._item.options.map((o) => _optionTile(o, o == w.zh)),
       ],
     );
@@ -422,83 +508,96 @@ class _SessionPageState extends State<SessionPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _card(
-          minH: 130,
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Semantics(
                 button: true,
                 label: '播放发音',
                 child: GestureDetector(
-                onTap: () => Voice.say(_item.w.en),
-                child: Container(
-                  width: 76,
-                  height: 76,
-                  decoration: BoxDecoration(
-                    color: kPrimary.withValues(alpha: 0.1),
-                    shape: BoxShape.circle,
+                  onTap: () => Voice.say(_item.w.en),
+                  child: Container(
+                    width: 72,
+                    height: 72,
+                    decoration: BoxDecoration(
+                      color: kPrimary.withValues(alpha: 0.1),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(Icons.volume_up_rounded,
+                        size: 34, color: kPrimary),
                   ),
-                  child: Icon(Icons.volume_up_rounded,
-                      size: 36, color: kPrimary),
                 ),
               ),
-              ),
-              const SizedBox(height: 10),
-              Text('点击重听',
-                  style: TextStyle(fontSize: 12, color: kMuted)),
+              const SizedBox(height: 8),
+              Text('点击重听', style: TextStyle(fontSize: 12, color: kMuted)),
             ],
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
         ..._item.options.map((o) => _optionTile(o, o == _item.w.zh)),
       ],
     );
   }
 
   Widget _optionTile(String text, bool isAnswer) {
+    final pickedWrong = _revealed && !isAnswer && _picked == text;
+    final showRight = _revealed && isAnswer;
+
     Color border = kLine;
     Color bg = kCard;
     Color fg = kInk;
-    if (_revealed) {
-      if (isAnswer) {
-        border = kGreen;
-        bg = kGreen.withValues(alpha: 0.08);
-        fg = kGreen;
-      } else if (_picked == text) {
-        border = kRed;
-        bg = kRed.withValues(alpha: 0.06);
-        fg = kRed;
-      }
+    if (showRight) {
+      border = kGreen.withValues(alpha: 0.55);
+      bg = kGreen.withValues(alpha: 0.08);
+      fg = kGreen;
+    } else if (pickedWrong) {
+      border = kRed.withValues(alpha: 0.45);
+      bg = kRed.withValues(alpha: 0.06);
+      fg = kRed;
     }
+
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 9),
       child: Semantics(
         button: true,
         enabled: !_revealed,
         selected: _picked == text,
         // 答完后要能听出「哪个是对的、我选了哪个」，否则只能靠颜色
         label: _revealed
-            ? (isAnswer ? '正确答案：$text' : (_picked == text ? '你选的：$text，不对' : text))
+            ? (isAnswer ? '正确答案：$text' : (pickedWrong ? '你选的：$text，不对' : text))
             : null,
         child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: _revealed
-            ? null
-            : () {
-                setState(() => _picked = text);
-                _submit(text == _item.w.zh);
-              },
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: border),
+          borderRadius: BorderRadius.circular(15),
+          onTap: _revealed
+              ? null
+              : () {
+                  setState(() => _picked = text);
+                  _submit(text == _item.w.zh);
+                },
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 52),
+            padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 14),
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(15),
+              border: Border.all(
+                color: border,
+                width: showRight || pickedWrong ? 1.4 : 1,
+              ),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(text,
+                      style: TextStyle(fontSize: 15, color: fg, height: 1.3)),
+                ),
+                if (showRight)
+                  Icon(Icons.check_circle_rounded, size: 19, color: kGreen)
+                else if (pickedWrong)
+                  Icon(Icons.cancel_rounded, size: 19, color: kRed),
+              ],
+            ),
           ),
-          child: Text(text,
-              style: TextStyle(fontSize: 15, color: fg, height: 1.3)),
         ),
-      ),
       ),
     );
   }
@@ -511,14 +610,13 @@ class _SessionPageState extends State<SessionPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _card(
-          minH: 130,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Text(w.zh,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                      fontSize: 26, fontWeight: FontWeight.w600, color: kInk)),
+                      fontSize: 26, fontWeight: FontWeight.w500, color: kInk)),
               if (w.detail.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
@@ -543,7 +641,8 @@ class _SessionPageState extends State<SessionPage> {
             ],
           ),
         ),
-        const SizedBox(height: 16),
+        // 释义卡片与答案框之间：原 16，按 1.5 倍放到 24
+        const SizedBox(height: 24),
         TextField(
           controller: _ctl,
           focusNode: _focus,
@@ -554,7 +653,7 @@ class _SessionPageState extends State<SessionPage> {
           textInputAction: TextInputAction.done,
           textCapitalization: TextCapitalization.none,
           style: const TextStyle(
-              fontSize: 22, letterSpacing: 2, fontWeight: FontWeight.w600),
+              fontSize: 22, letterSpacing: 2, fontWeight: FontWeight.w500),
           textAlign: TextAlign.center,
           inputFormatters: [
             FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z\-\s]')),
@@ -602,7 +701,7 @@ class _SessionPageState extends State<SessionPage> {
   Widget _feedback() {
     final w = _item.w;
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 15),
       decoration: BoxDecoration(
         color: _correct ? kGreen.withValues(alpha: 0.07) : kRed.withValues(alpha: 0.06),
         borderRadius: BorderRadius.circular(16),
@@ -617,50 +716,48 @@ class _SessionPageState extends State<SessionPage> {
           Row(
             children: [
               Icon(_correct ? Icons.check_circle_rounded : Icons.cancel_rounded,
-                  size: 20, color: _correct ? kGreen : kRed),
+                  size: 19, color: _correct ? kGreen : kRed),
               const SizedBox(width: 6),
               Text(_correct ? '答对了' : '再记一下',
                   style: TextStyle(
-                      fontSize: 14,
+                      fontSize: 13.5,
                       fontWeight: FontWeight.w600,
                       color: _correct ? kGreen : kRed)),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Text(w.en,
                   style: TextStyle(
-                      fontSize: 18, fontWeight: FontWeight.w700, color: kInk)),
+                      fontSize: 18, fontWeight: FontWeight.w600, color: kInk)),
               const SizedBox(width: 8),
               if (w.phUs.isNotEmpty)
                 Text(w.phUs,
                     style: TextStyle(fontSize: 12, color: kMuted)),
-              const SizedBox(width: 4),
+              const SizedBox(width: 2),
               Semantics(
                 button: true,
                 label: '播放 ${w.en} 的发音',
                 child: InkWell(
                   onTap: () => Voice.say(w.en),
+                  borderRadius: BorderRadius.circular(20),
                   child: Padding(
-                    padding: EdgeInsets.all(4),
+                    padding: const EdgeInsets.all(5),
                     child:
-                        Icon(Icons.volume_up_rounded, size: 16, color: kPrimary),
+                        Icon(Icons.volume_up_rounded, size: 17, color: kPrimary),
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 4),
+          // 单词与译文之间留一口气（原 4，按 1.5 倍放到 6）
+          const SizedBox(height: 6),
           Text(w.zh,
               style: TextStyle(fontSize: 14, color: kInk, height: 1.4)),
-          if (w.detail.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 3),
-              child: Text(w.detail,
-                  style: TextStyle(fontSize: 12, color: kMuted, height: 1.5)),
-            ),
+          // 这里不再重复 w.detail（「n.水池,游泳池…」那行）：题干卡片上已经整行
+          // 排过一遍，同一段字在一屏里出现两次，反而分不清哪一行才是答案。
         ],
       ),
     );
@@ -672,37 +769,38 @@ class _SessionPageState extends State<SessionPage> {
         if (!_showBack) {
           return _bigButton('显示释义', () => setState(() => _showBack = true));
         }
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-          child: Row(
-            children: [
-              _gradeBtn('忘记', kRed, 0),
-              const SizedBox(width: 10),
-              _gradeBtn('模糊', kAmber, 1),
-              const SizedBox(width: 10),
-              _gradeBtn('认识', kGreen, 2),
-            ],
-          ),
+        return Row(
+          children: [
+            _gradeBtn('忘记', kRed, 0),
+            const SizedBox(width: 10),
+            _gradeBtn('模糊', kAmber, 1),
+            const SizedBox(width: 10),
+            _gradeBtn('认识', kGreen, 2),
+          ],
         );
       }
       if (_item.type == QType.spell) {
         return _bigButton('提交', _checkSpell);
       }
-      // 选择题在选项里直接作答
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-        child: Text('选一个意思',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12, color: kMuted.withValues(alpha: 0.9))),
+      // 选择题在选项里直接作答；高度与按钮一致，避免答题时底栏跳动
+      return SizedBox(
+        height: 52,
+        child: Center(
+          child: Text('选出正确的中文意思',
+              style: TextStyle(
+                  fontSize: 12, color: kMuted.withValues(alpha: 0.9))),
+        ),
       );
     }
+    // 单题场景（练一个词）：答完停在本页，按钮直接收尾回详情页
+    if (_single) return _bigButton('完成', _close);
     return _bigButton('继续', _next);
   }
 
   Widget _gradeBtn(String label, Color color, int grade) {
     return Expanded(
       child: SizedBox(
-        height: 48,
+        height: 52,
         child: ElevatedButton(
           onPressed: () => _submit(grade > 0, self: grade),
           style: ElevatedButton.styleFrom(
@@ -710,7 +808,7 @@ class _SessionPageState extends State<SessionPage> {
             foregroundColor: color,
             elevation: 0,
             shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14)),
+                borderRadius: BorderRadius.circular(16)),
           ),
           child: Text(label,
               style: TextStyle(
@@ -721,24 +819,20 @@ class _SessionPageState extends State<SessionPage> {
   }
 
   Widget _bigButton(String label, VoidCallback onTap) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-      child: SizedBox(
-        width: double.infinity,
-        height: 50,
-        child: ElevatedButton(
-          onPressed: onTap,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: kPrimary,
-            foregroundColor: Colors.white,
-            elevation: 0,
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16)),
-          ),
-          child: Text(label,
-              style: const TextStyle(
-                  fontSize: 16, fontWeight: FontWeight.w600)),
+    return SizedBox(
+      width: double.infinity,
+      height: 52,
+      child: ElevatedButton(
+        onPressed: onTap,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: kPrimary,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         ),
+        child: Text(label,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
       ),
     );
   }
@@ -749,10 +843,13 @@ class _SessionPageState extends State<SessionPage> {
     final secs = DateTime.now().difference(_start).inSeconds;
     final total = _right + _wrong;
     final acc = total == 0 ? 0 : (_right * 100 / total).round();
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.only(bottom: 16),
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
@@ -805,6 +902,7 @@ class _SessionPageState extends State<SessionPage> {
               ),
             ),
           ],
+          ),
         ),
       ),
     );

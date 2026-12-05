@@ -1,0 +1,1093 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>练一下 · 七种练法</title>
+<style>
+:root{
+  --ok:#2E9E63; --ok-50:#EAF7F0;
+  --bad:#D9534F; --bad-50:#FCEFEF;
+  --amber:#E0A020; --amber-50:#FDF3E6;
+  --card:#FFFFFF;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  background:var(--edge);color:var(--ink);
+  display:flex;align-items:center;justify-content:center;gap:26px;
+  padding:24px 20px;overflow-x:auto;
+}
+
+/* ================= 评审面板（只在原型里，App 没有） ================= */
+.panel{
+  width:286px;flex:none;align-self:center;
+  background:#fff;border:1px solid var(--line);border-radius:18px;
+  padding:16px 16px 14px;font-size:12px;line-height:1.65;
+  box-shadow:0 18px 40px -28px rgba(24,34,64,.5);
+}
+.panel h1{margin:0 0 2px;font-size:14px;font-weight:800;letter-spacing:-.2px}
+.panel .sub{color:var(--muted);font-size:11px;margin-bottom:12px}
+.panel h2{
+  margin:14px 0 7px;font-size:11px;font-weight:800;color:var(--muted);
+  letter-spacing:.6px;text-transform:uppercase;
+}
+.panel ol{margin:0;padding:0;list-style:none;counter-reset:s}
+.panel ol li{
+  counter-increment:s;display:flex;align-items:flex-start;gap:8px;
+  padding:6px 8px;border-radius:9px;cursor:pointer;color:#3A4356;
+}
+.panel ol li::before{
+  content:counter(s);flex:none;width:17px;height:17px;border-radius:50%;
+  background:var(--n2);color:var(--muted);font-size:10px;font-weight:800;
+  display:grid;place-items:center;margin-top:1px;
+}
+.panel ol li b{font-weight:700}
+.panel ol li small{display:block;color:var(--muted);font-size:10.5px;line-height:1.5}
+.panel ol li.on{background:var(--primary-50)}
+.panel ol li.on::before{background:var(--primary);color:#fff}
+.panel ol li.on b{color:var(--primary-deep)}
+.panel ol li.done::before{background:var(--ok);color:#fff}
+.panel ol li:hover{background:var(--n1)}
+.panel .tag{
+  display:inline-block;font-size:9px;font-weight:800;padding:1px 5px;border-radius:5px;
+  background:var(--amber-50);color:var(--amber);margin-left:4px;vertical-align:1px;
+}
+.panel ul{margin:0;padding-left:16px;color:#4A5364}
+.panel ul li{margin:4px 0}
+.panel .warn{color:#8A5B00}
+.panel .settag{
+  display:inline-block;font-size:9px;font-weight:800;padding:1px 6px;border-radius:5px;
+  background:var(--primary-50);color:var(--primary-deep);margin-left:5px;
+  vertical-align:1px;letter-spacing:.4px;
+}
+.panel .swapbtn{
+  margin-top:10px;width:100%;height:34px;border-radius:10px;cursor:pointer;font-family:inherit;
+  border:1px solid var(--line);background:none;color:var(--primary-deep);
+  font-size:11.5px;font-weight:700;
+}
+.panel .swapbtn:active{background:var(--n1)}
+.panel .sets{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}
+.panel .setbtn{
+  height:36px;border-radius:9px;cursor:pointer;font-family:inherit;
+  border:1px solid var(--line);background:none;color:var(--muted);
+  font-size:12px;font-weight:800;line-height:1.05;padding:0;
+}
+.panel .setbtn small{display:block;font-size:8.5px;font-weight:600;opacity:.7}
+.panel .setbtn.on{background:var(--primary);border-color:var(--primary);color:#fff}
+.panel .setbtn.on small{opacity:.85}
+.panel .hint{
+  margin-top:12px;padding:9px 10px;border-radius:10px;background:var(--n1);
+  color:var(--muted);font-size:10.5px;line-height:1.6;
+}
+
+/* ================= 手机 ================= */
+#app{
+  --lift:104px;                 /* 按钮距屏幕下沿的距离（拇指区） */
+  position:relative;width:390px;height:844px;flex:none;background:var(--bg);
+  display:flex;flex-direction:column;overflow:hidden;border-radius:26px;
+  box-shadow:0 24px 60px -20px rgba(24,34,64,.45);
+}
+.sb{
+  height:26px;flex:none;display:flex;align-items:center;justify-content:space-between;
+  padding:0 22px;font-size:11px;font-weight:600;color:#333C50;
+}
+.sb-r{letter-spacing:.4px;opacity:.7}
+
+/* 顶栏 */
+.bar{flex:none;height:50px;display:flex;align-items:center;gap:10px;padding:0 14px 0 10px}
+.bar .x{
+  width:34px;height:34px;border-radius:50%;border:0;background:none;cursor:pointer;
+  display:grid;place-items:center;font-size:16px;color:#525C74;font-family:inherit;
+}
+.bar .x:active{background:var(--n1)}
+.dots{flex:1;display:flex;align-items:center;justify-content:center;gap:5px}
+.dots i{
+  width:6px;height:6px;border-radius:50%;background:var(--n2);
+  transition:all .22s ease;
+}
+.dots i.on{background:var(--primary);transform:scale(1.15)}
+.dots i.cur{background:#fff;border:2px solid var(--primary);width:8px;height:8px}
+.bar .say{
+  width:36px;height:36px;border-radius:50%;border:0;background:none;cursor:pointer;
+  display:grid;place-items:center;font-size:17px;color:var(--primary);font-family:inherit;
+}
+.bar .say:active{background:var(--primary-50)}
+.bar .say.off{visibility:hidden}
+
+/* 内容 */
+.scroll{flex:1;overflow-y:auto;padding:4px 20px 0;display:flex;flex-direction:column}
+.scroll>*{flex:none}
+/* 内容在"顶栏—按钮"之间垂直居中；内容超高时 auto 边距归零，从顶部开始滚 */
+.scroll>:first-child{margin-top:auto}
+.scroll>:last-child{margin-bottom:auto}
+.scroll::-webkit-scrollbar{width:0}
+
+.card{
+  background:var(--card);border:1px solid var(--line);border-radius:22px;
+  padding:26px 22px;text-align:center;
+}
+.card .word{
+  font-size:34px;font-weight:600;letter-spacing:.2px;color:var(--ink);line-height:1.25;
+}
+.card .word.big{font-size:38px}
+.card .ph{margin-top:7px;font-size:13px;color:var(--muted)}
+.card .zh{
+  font-size:26px;font-weight:500;color:var(--ink);line-height:1.4;
+}
+.card .detail{margin-top:6px;font-size:12px;color:var(--muted);line-height:1.55}
+.card .meta{margin-top:10px;font-size:12px;color:var(--muted)}
+.card .lv{
+  display:inline-block;font-size:11px;font-weight:600;color:var(--muted);
+  background:var(--n2);border-radius:20px;padding:4px 10px;
+}
+
+/* 听音大喇叭 */
+.horn{
+  width:72px;height:72px;border-radius:50%;border:0;cursor:pointer;font-family:inherit;
+  background:rgba(var(--pri-rgb),.10);display:grid;place-items:center;
+  font-size:32px;color:var(--primary);margin:4px auto 0;
+}
+.horn:active{transform:scale(.94)}
+.horn.ring{animation:ring .6s ease}
+@keyframes ring{
+  0%{box-shadow:0 0 0 0 rgba(var(--pri-rgb),.35)}
+  100%{box-shadow:0 0 0 22px rgba(var(--pri-rgb),0)}
+}
+
+/* 选项 */
+.opts{margin-top:16px;display:flex;flex-direction:column;gap:9px}
+.opt{
+  min-height:52px;display:flex;align-items:center;padding:14px 16px;
+  border:1px solid var(--line);border-radius:15px;background:var(--card);
+  font-size:14.5px;font-weight:500;color:var(--ink);cursor:pointer;
+  font-family:inherit;text-align:left;line-height:1.45;
+  transition:border-color .16s,background .16s,color .16s;
+}
+.opt:active:not(.lock){background:var(--n1)}
+.opt.right{border-color:rgba(46,158,99,.55);background:rgba(46,158,99,.08);color:var(--ok)}
+.opt.wrong{border-color:rgba(217,83,79,.45);background:rgba(217,83,79,.06);color:var(--bad)}
+.opt.lock{cursor:default}
+
+/* 拼写格子 */
+.slots{
+  margin-top:22px;display:flex;justify-content:center;gap:7px;flex-wrap:wrap;
+}
+.slot{
+  width:38px;height:48px;border-radius:11px;border:1px solid var(--line);
+  background:var(--card);display:grid;place-items:center;
+  font-size:22px;font-weight:500;color:var(--ink);
+}
+.slot.blank{border:1px dashed var(--primary);background:var(--primary-50)}
+/* 长词自适应：13–15 字母、16+ 字母各缩一档，尽量只折成两行，
+   否则 18 字母的词会被折成三行、从中间断开，看不出是整个词 */
+.slots.mid{gap:5px}
+.slots.mid .slot{width:32px;height:42px;border-radius:9px;font-size:19px}
+.slots.long{gap:4px}
+.slots.long .slot{width:26px;height:36px;border-radius:8px;font-size:16px}
+.slot input::placeholder{color:var(--pri-line);font-weight:400}
+.slot input{
+  width:100%;height:100%;border:0;background:none;text-align:center;
+  font-family:inherit;font-size:22px;font-weight:600;color:var(--primary-deep);
+  outline:none;text-transform:lowercase;padding:0;
+}
+.slot.blank.ok{border-color:rgba(46,158,99,.55);background:rgba(46,158,99,.10)}
+.slot.blank.ok input{color:var(--ok)}
+.slot.blank.no{border-color:rgba(217,83,79,.45);background:rgba(217,83,79,.08)}
+.slot.blank.no input{color:var(--bad)}
+
+/* 输入框 */
+.typebox{
+  margin-top:22px;width:100%;height:56px;border-radius:14px;border:1px solid var(--line);
+  background:var(--card);font-family:inherit;font-size:22px;font-weight:500;
+  letter-spacing:2px;text-align:center;color:var(--ink);outline:none;
+}
+.typebox:focus{border-color:var(--primary)}
+.typebox:disabled{color:var(--ok);background:rgba(46,158,99,.05)}
+.typebox:disabled.no{color:var(--bad);background:rgba(217,83,79,.05)}
+
+/* 例句 */
+.sent{
+  font-size:16.5px;line-height:2.1;color:var(--ink);text-align:left;
+  padding:2px 2px 0;
+}
+.sent .blank-in{
+  display:inline-block;width:78px;height:30px;margin:0 3px;vertical-align:-3px;
+  border:0;border-bottom:2px solid var(--pri-line);background:none;
+  font-family:inherit;font-size:16.5px;font-weight:600;color:var(--primary-deep);
+  text-align:center;outline:none;padding:0 2px;
+}
+.sent .blank-in:focus{border-bottom-color:var(--primary)}
+.sent .blank-in:disabled{color:var(--ok);border-bottom-color:rgba(46,158,99,.5)}
+.sent .blank-in:disabled.no{color:var(--bad);border-bottom-color:rgba(217,83,79,.45)}
+.sent-zh{margin-top:14px;font-size:12px;color:var(--muted);line-height:1.6}
+
+/* 连线 */
+.link-grid{
+  margin-top:16px;display:grid;grid-template-columns:1fr 1fr;
+  grid-auto-flow:column;grid-template-rows:repeat(4,auto);gap:9px 12px;
+}
+.lk{
+  min-height:50px;display:flex;align-items:center;padding:10px 12px;
+  border:1px solid var(--line);border-radius:13px;background:var(--card);
+  font-size:14px;font-weight:500;color:var(--ink);cursor:pointer;font-family:inherit;
+  text-align:left;line-height:1.35;transition:all .16s;
+}
+.lk.zh-side{font-size:13px}
+.lk:active{background:var(--n1)}
+.lk.sel{border-color:var(--primary);background:var(--primary-50);color:var(--primary-deep)}
+.lk.hit{
+  border-color:rgba(46,158,99,.55);background:rgba(46,158,99,.08);color:var(--ok);
+  opacity:.45;pointer-events:none;
+}
+.lk.miss{border-color:rgba(217,83,79,.45);background:rgba(217,83,79,.06);color:var(--bad)}
+.lk.gone{visibility:hidden}
+
+/* 反馈条 */
+.fb{
+  border-radius:16px;padding:14px 16px 15px;
+  background:rgba(46,158,99,.07);border:1px solid rgba(46,158,99,.35);
+}
+.fb.no{background:rgba(217,83,79,.06);border-color:rgba(217,83,79,.30)}
+.fb .head{display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:600;color:var(--ok)}
+.fb.no .head{color:var(--bad)}
+.fb .ans{
+  margin-top:9px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;
+  font-size:18px;font-weight:600;color:var(--ink);
+}
+.fb .ans .ph{font-size:12px;font-weight:400;color:var(--muted)}
+.fb .ans .zh{margin-top:5px;width:100%;font-size:12.5px;font-weight:400;color:var(--muted)}
+.fb .note{margin-top:8px;font-size:11.5px;color:var(--muted);line-height:1.6}
+/* 答对态：只留一行结果，高度和「按钮行」对齐，不挤占空间 */
+.fb.mini{
+  height:48px;padding:0 16px;
+  display:flex;align-items:center;justify-content:center;gap:9px;
+}
+.fb.mini .head{font-size:15px;letter-spacing:.2px}
+.fb .auto{font-size:11px;color:var(--muted)}
+
+/* 底部：不贴屏幕底，抬到拇指可及区（下沿留 104px 空带）
+   min-height + flex-end：不管有没有那行小字，按钮的 y 坐标都不动 */
+.foot{
+  flex:none;padding:0 20px;margin-bottom:var(--lift);
+  min-height:76px;display:flex;flex-direction:column;justify-content:flex-end;
+}
+.foot .row{display:flex;gap:10px}
+.btn{
+  height:48px;border-radius:14px;border:0;cursor:pointer;font-family:inherit;
+  font-size:15px;font-weight:700;transition:transform .12s;
+}
+.btn:active{transform:scale(.985)}
+.btn.primary{flex:1.35;background:var(--primary);color:#fff;box-shadow:0 10px 22px -12px rgba(var(--pri-rgb),.9)}
+.btn.ghost{flex:1;background:none;border:1px solid var(--line);color:var(--n3);font-weight:600}
+.btn.ghost:active{background:var(--n1)}
+.btn.wide{width:100%}
+.foot .legend{
+  margin-top:9px;text-align:center;font-size:10.5px;color:var(--n3);line-height:1.5;
+}
+
+/* 完成页 */
+.done-wrap{padding-top:8px;text-align:center}
+.done-ring{
+  width:74px;height:74px;border-radius:50%;margin:10px auto 0;
+  background:rgba(46,158,99,.10);display:grid;place-items:center;
+  font-size:34px;color:var(--ok);
+}
+.done-title{margin-top:14px;font-size:19px;font-weight:800;letter-spacing:-.2px}
+.done-sub{margin-top:5px;font-size:12.5px;color:var(--muted);line-height:1.6}
+.stat{
+  margin-top:18px;display:grid;grid-template-columns:repeat(3,1fr);gap:9px;
+}
+.stat div{border:1px solid var(--line);border-radius:14px;padding:11px 6px;background:var(--card)}
+.stat b{display:block;font-size:18px;font-weight:800;letter-spacing:-.4px}
+.stat small{display:block;margin-top:3px;font-size:10px;color:var(--muted)}
+.recall{
+  margin-top:14px;padding:12px 14px;border-radius:14px;background:var(--primary-50);
+  font-size:12px;color:var(--primary-deep);line-height:1.7;text-align:left;
+}
+.recall b{font-weight:800}
+</style>
+<script src="wb-theme.js"></script>
+</head>
+<body>
+
+<aside class="panel">
+  <h1>练一下 · 四套流程</h1>
+  <div class="sub">目标词 <b id="tw">milk</b> · 随机抽一套（原型，App 里没有这个面板）</div>
+
+  <h2>本次练习链 <span class="settag" id="settag">第 1 套 · 4 种</span></h2>
+  <ol id="steps"></ol>
+  <div class="sets" id="sets"></div>
+
+  <h2>四套流程</h2>
+  <ul>
+    <li><b>1</b>（4）看词选义 → 补全拼写 → 完整默写 → 词义连线</li>
+    <li><b>2</b>（4）听音选义 → 看义选词 → 例句填空 → 完整默写</li>
+    <li><b>3</b>（5）看词选义 → 听音选义 → 补全拼写 → 完整默写 → 词义连线</li>
+    <li><b>4</b>（5）看词选义 → 看义选词 → 例句填空 → 完整默写 → 词义连线</li>
+  </ul>
+
+  <div class="hint">
+    答对：闪一行「✓ 答对了」，0.85 秒自动进下一题。<br>
+    答错：<b>只把选错的那项标红</b>，0.8 秒后<b>恢复原样</b>，留在原题重做。<br>
+    <b>不显示正确答案，也不跳题</b>；不想做了就按「跳过」。<br>
+    练完只有一个「继续」回词条。
+  </div>
+</aside>
+
+<div id="app">
+  <div class="sb"><span>9:41</span><span class="sb-r">5G ▮▮▮</span></div>
+
+  <header class="bar">
+    <button class="x" id="close" title="关闭">✕</button>
+    <div class="dots" id="dots"></div>
+    <button class="say" id="say" title="发音">🔊</button>
+  </header>
+
+  <main class="scroll" id="q"></main>
+  <footer class="foot" id="foot"></footer>
+</div>
+
+<script>
+/* ============================================================
+   词库（演示用 10 词，真机从 assets/words.json 取）
+   ============================================================ */
+const BANK = {
+  milk:   {en:'milk',   brief:'牛奶',   zh:'牛奶；母乳',      detail:'n. 牛奶，母乳  v. 挤奶，榨取', ph:'[mɪlk]',     lv:'A1',
+           s1:'She poured a glass of ', s2:' for breakfast.', sz:'她早餐倒了一杯牛奶。'},
+  water:  {en:'water',  brief:'水',     zh:'水；水域',        detail:'n. 水，水域  v. 浇水',        ph:'[ˈwɔːtər]',  lv:'A1',
+           s1:'Drink more ', s2:' when it is hot.', sz:'天热的时候多喝水。'},
+  bread:  {en:'bread',  brief:'面包',   zh:'面包；生计',      detail:'n. 面包，生计',               ph:'[bred]',     lv:'A1',
+           s1:'He bought a loaf of ', s2:' on his way home.', sz:'他回家路上买了一条面包。'},
+  sugar:  {en:'sugar',  brief:'糖',     zh:'糖；糖分',        detail:'n. 糖，糖分  v. 加糖',        ph:'[ˈʃʊɡər]',   lv:'A1',
+           s1:'Two spoons of ', s2:' in my tea, please.', sz:'我的茶里放两勺糖。'},
+  sleep:  {en:'sleep',  brief:'睡觉',   zh:'睡觉；睡眠',      detail:'v. 睡觉  n. 睡眠',            ph:'[sliːp]',    lv:'A1',
+           s1:'I usually ', s2:' seven hours a night.', sz:'我通常一晚睡七个小时。'},
+  hello:  {en:'hello',  brief:'你好',   zh:'你好；喂',        detail:'interj. 你好，喂',            ph:'[həˈloʊ]',   lv:'A1',
+           s1:'She said ', s2:' to everyone in the room.', sz:'她跟屋里的每个人打了招呼。'},
+  window: {en:'window', brief:'窗户',   zh:'窗户；窗口',      detail:'n. 窗户，窗口',               ph:'[ˈwɪndoʊ]',  lv:'A1',
+           s1:'Open the ', s2:', it is hot in here.', sz:'开下窗，这里好热。'},
+  letter: {en:'letter', brief:'信',     zh:'信；字母',        detail:'n. 信，字母',                 ph:'[ˈletər]',   lv:'A1',
+           s1:'I wrote a ', s2:' to my teacher.', sz:'我给老师写了一封信。'},
+  garden: {en:'garden', brief:'花园',   zh:'花园；菜园',      detail:'n. 花园，菜园',               ph:'[ˈɡɑːrdn]',  lv:'A2',
+           s1:'There are roses in the ', s2:'.', sz:'花园里有玫瑰。'},
+  orange: {en:'orange', brief:'橙子',   zh:'橙子；橙色',      detail:'n. 橙子  adj. 橙色的',        ph:'[ˈɔːrɪndʒ]', lv:'A1',
+           s1:'She peeled an ', s2:' after lunch.', sz:'她午饭后剥了个橙子。'},
+  // 最长词（18 字母），专门用来压测字母格排版
+  telecommunications: {en:'telecommunications', brief:'电信', zh:'电信；远程通信',
+           detail:'n. 电信，远程通信', ph:'[ˌtelɪkəˌmjuːnɪˈkeɪʃn]', lv:'C1',
+           s1:'The company invests heavily in ', s2:'.', sz:'这家公司在电信上投入很大。'}
+};
+
+/* ?word=telecommunications 可换目标词压测排版 */
+const _q = new URLSearchParams(location.search).get('word');
+const TARGET = (_q && BANK[_q]) ? _q : 'milk';
+const W = BANK[TARGET];
+document.getElementById('tw').textContent = W.en;
+
+/* ============================================================
+   七种练法的元数据。rank 越小越容易，用来排练习顺序
+   ============================================================ */
+const META = {
+  choice:{name:'看词选义', tip:'英 → 中，四选一',           rank:1.0},
+  listen:{name:'听音选义', tip:'听 → 中，四选一',           rank:2.0},
+  rev:   {name:'看义选词', tip:'中 → 英，四选一',  isNew:1,  rank:2.5},
+  fill:  {name:'补全拼写', tip:'挖 1–3 个字母',    isNew:1,  rank:3.0},
+  cloze: {name:'例句填空', tip:'语境里填这个词',   isNew:1,  rank:3.5},
+  spell: {name:'完整默写', tip:'中 → 英，全拼',              rank:4.5},
+  link:  {name:'词义连线', tip:'4 对，含本词',     isNew:1,  rank:5.5}
+};
+
+/* ============================================================
+   四套练习流程：两套 4 种（快），两套 5 种（完整）
+   点「练一下」随机抽一套，不连抽同一套
+   每套都含「完整默写」—— 它是唯一能证明"真的会写"的判据
+   ============================================================ */
+const CHAINS = [
+  ['choice', 'fill',   'spell', 'link'],          // 1 · 4 种 · 全单词级，最快
+  ['listen', 'rev',    'cloze', 'spell'],         // 2 · 4 种 · 听觉 + 语境，不含看词选义
+  ['choice', 'listen', 'fill',  'spell', 'link'], // 3 · 5 种 · 认 + 拼 + 连线
+  ['choice', 'rev',    'cloze', 'spell', 'link']  // 4 · 5 种 · 带语境填空
+];
+
+let setNo = (Math.random()*4)|0;   // 点「练一下」随机抽一套，真机存 SharedPreferences 以便不连抽同一套
+
+function chainOf(i){
+  return CHAINS[i].slice()
+    .sort((a,b)=> META[a].rank - META[b].rank)   // 由易到难，不靠手写顺序
+    .map(k=> Object.assign({key:k}, META[k]));
+}
+let STEPS = chainOf(setNo);
+
+/* ---------------- 状态 ---------------- */
+let idx = 0;          // 当前第几步
+let phase = 'ask';    // ask | right | wrong | done
+let wrong = 0;        // 答错的题数（同一步反复错只记一次）
+let wrongSteps = new Set();
+let skipped = 0;      // 跳过了几种
+let t0 = Date.now();
+let typed = [];       // 拼写格子的输入缓存
+let typedText = '';   // 单输入框（默写 / 例句）的输入
+let fillMark = {};    // 补全拼写每格的判定结果 ok|no
+let slots = [];       // 每个格子的字符 / null=空
+let picked = null;    // 选择题选了哪个
+let linkSel = null;   // 连线选中的项
+let linkHit = new Set();
+let linkMiss = [];
+
+/* ---------------- 工具 ---------------- */
+function shuffle(a){ for(let i=a.length-1;i>0;i--){const j=(Math.random()*(i+1))|0;[a[i],a[j]]=[a[j],a[i]];} return a; }
+function others(n, excludeEn){
+  const pool = Object.keys(BANK).filter(k=>k!==excludeEn);
+  return shuffle(pool).slice(0,n).map(k=>BANK[k]);
+}
+/* 干扰项每次换链时固定一次，避免重渲染就变（真机也是每步只生成一次）
+   连线的左右两列同理：只在这套流程开始时洗一次牌，之后点错/重渲染都不动 */
+const DISTRACT = {};
+const OPTIONS = {};
+const LINK_ORDER = {left:[], right:[]};
+function prepareChain(steps){
+  Object.keys(DISTRACT).forEach(k=>delete DISTRACT[k]);
+  Object.keys(OPTIONS).forEach(k=>delete OPTIONS[k]);
+  LINK_ORDER.left = []; LINK_ORDER.right = [];
+  steps.forEach(s=>{
+    if(s.key==='choice'||s.key==='listen'||s.key==='rev'){
+      DISTRACT[s.key] = others(3, TARGET);
+      OPTIONS[s.key]  = shuffle(DISTRACT[s.key].concat([W]));   // 答案不能老在最后
+    }
+    if(s.key==='link'){
+      DISTRACT[s.key] = others(3, TARGET);
+      const pairs = DISTRACT[s.key].concat([W]);
+      LINK_ORDER.left  = shuffle(pairs.map(p=>p.en));
+      LINK_ORDER.right = shuffle(pairs.map(p=>p.brief));
+    }
+  });
+}
+
+/* 挖空位置：保留首字母，长度 ≤4 挖 1 个，5–7 挖 2 个，≥8 挖 3 个 */
+function blanksOf(word){
+  const n = word.length<=4 ? 1 : word.length<=7 ? 2 : 3;
+  const pool = [];
+  for(let i=1;i<word.length;i++) pool.push(i);
+  shuffle(pool);
+  return pool.slice(0,Math.min(n,pool.length)).sort((a,b)=>a-b);
+}
+const BLANKS = blanksOf(W.en);
+
+prepareChain(STEPS);
+
+/* 随机换一套（App 里点「练一下」用这个；原型面板是 1/2/3/4 手动切） */
+function nextSet(){
+  const pool = [0,1,2,3].filter(i=>i!==setNo);
+  setNo = pool[(Math.random()*pool.length)|0];
+  applySet();
+}
+function applySet(){
+  STEPS = chainOf(setNo);
+  prepareChain(STEPS);
+  idx = 0; wrong = 0; skipped = 0; wrongSteps = new Set(); t0 = Date.now();
+  resetStep();
+}
+
+/* ---------------- 渲染 ---------------- */
+const $q = document.getElementById('q');
+const $foot = document.getElementById('foot');
+const $dots = document.getElementById('dots');
+
+function renderDots(){
+  $dots.innerHTML = STEPS.map((s,i)=>{
+    if(phase==='done' || i < idx) return '<i class="on"></i>';
+    if(i === idx) return '<i class="cur"></i>';
+    return '<i></i>';
+  }).join('');
+}
+
+function renderPanel(){
+  const box = document.getElementById('steps');
+  document.getElementById('settag').textContent =
+    `第 ${setNo+1} 套 · ${STEPS.length} 种`;
+  box.innerHTML = STEPS.map((s,i)=>{
+    const cls = i===idx ? 'on' : (i<idx ? 'done' : '');
+    const tag = s.isNew ? '<span class="tag">新</span>' : '';
+    return `<li class="${cls}" data-i="${i}"><div><b>${s.name}</b>${tag}<small>${s.tip}</small></div></li>`;
+  }).join('');
+  box.querySelectorAll('li').forEach(li=>{
+    li.onclick = ()=>{ idx = +li.dataset.i; resetStep(); };
+  });
+
+  // 1 2 3 4 手动切套（App 里是随机抽）
+  const sets = document.getElementById('sets');
+  sets.innerHTML = CHAINS.map((c,i)=>
+    `<button class="setbtn${i===setNo?' on':''}" data-n="${i}">${i+1}<small>${c.length} 种</small></button>`
+  ).join('');
+  sets.querySelectorAll('.setbtn').forEach(b=>{
+    b.onclick = ()=>{ setNo = +b.dataset.n; applySet(); };
+  });
+}
+
+function resetStep(){
+  if(advanceTimer){ clearTimeout(advanceTimer); advanceTimer=null; }
+  phase='ask'; picked=null; linkSel=null; linkHit=new Set(); linkMiss=[];
+  typed=[]; typedText=''; fillMark={}; slots=[];
+  render();
+}
+
+function render(){
+  renderDots(); renderPanel();
+  document.getElementById('say').classList.toggle('off',
+    STEPS[idx].key==='listen' || phase==='done');
+  if(phase==='done') return renderDone();
+
+  $q.innerHTML = askHtml(STEPS[idx].key);
+  $foot.innerHTML = phase==='ask' ? askFoot() : fbFoot();
+  bind();
+}
+
+/* ---------- 各题型的题目区 ---------- */
+function askHtml(key){
+  const w = W;
+  switch(key){
+    case 'choice':
+      return `<div class="card">
+        <div class="word">${w.en}</div>
+        <div class="ph">${w.ph}</div>
+      </div>
+      <div class="opts">${OPTIONS.choice.map(o=>
+        optHtml(o.brief, o.brief===w.brief)).join('')}</div>`;
+
+    case 'listen':
+      return `<div class="card">
+        <button class="horn" id="horn">🔊</button>
+        <div class="meta">点击重听</div>
+      </div>
+      <div class="opts">${OPTIONS.listen.map(o=>
+        optHtml(o.brief, o.brief===w.brief)).join('')}</div>`;
+
+    case 'rev':
+      return `<div class="card">
+        <div class="zh">${w.brief}</div>
+        <div class="detail">${w.detail}</div>
+      </div>
+      <div class="opts">${OPTIONS.rev.map(o=>
+        optHtml(o.en, o.en===w.en)).join('')}</div>`;
+
+    case 'fill': {
+      if(!slots.length) slots = w.en.split('').map((c,i)=> BLANKS.includes(i)?null:c);
+      const cells = slots.map((c,i)=>{
+        if(c!==null) return `<div class="slot">${c}</div>`;
+        const v = typed[i] || '';
+        const mark = fillMark[i] || '';
+        const dis = phase==='ask' ? '' : ' disabled';
+        return `<div class="slot blank ${mark}" data-i="${i}"><input maxlength="1" value="${v}" placeholder="?" data-i="${i}"${dis}></div>`;
+      }).join('');
+      const n = w.en.length;
+      const fit = n >= 16 ? ' long' : (n >= 13 ? ' mid' : '');
+      return `<div class="card">
+        <div class="zh">${w.zh}</div>
+        <div class="detail">${w.detail}</div>
+        <div class="meta">${w.en.length} 个字母 · 已给出 ${w.en.length-BLANKS.length} 个</div>
+      </div>
+      <div class="slots${fit}">${cells}</div>`;
+    }
+
+    case 'spell':
+      return `<div class="card">
+        <div class="zh">${w.zh}</div>
+        <div class="detail">${w.detail}</div>
+        <div class="meta">${w.en.length} 个字母 · 首字母 ${w.en[0].toUpperCase()}</div>
+      </div>
+      <input class="typebox${phase==='wrong'?' no':''}" id="box" placeholder="输入英文单词"
+             value="${typedText}" ${phase==='ask'?'':'disabled'}
+             autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">`;
+
+    case 'cloze': {
+      // 空位宽度跟着字母数走，长词不至于把下划线挤断
+      const wpx = Math.max(78, Math.max(w.en.length, (typedText||'').length) * 12 + 18);
+      return `<div class="card" style="text-align:left">
+        <div class="sent">${w.s1}<input class="blank-in${phase==='wrong'?' no':''}" id="box"
+          style="width:${wpx}px"
+          maxlength="${w.en.length+2}" value="${typedText}" ${phase==='ask'?'':'disabled'}
+          autocomplete="off">${w.s2}</div>
+        <div class="sent-zh">${w.sz}<br>提示：${w.detail} · ${w.en.length} 个字母</div>
+      </div>`;
+    }
+
+    case 'link': {
+      // 位置在这套流程开始时定好，之后不再变（点错、重渲染都不跳）
+      const left = LINK_ORDER.left;
+      const right = LINK_ORDER.right;
+      return `<div class="card" style="padding:18px 18px 16px">
+        <div class="zh" style="font-size:15px;font-weight:700">把单词和释义连起来</div>
+        <div class="detail">4 对 · 点一个英文，再点它的中文</div>
+      </div>
+      <div class="link-grid">
+        ${left.map(e=>lkHtml(e,'en')).join('')}
+        ${right.map(z=>lkHtml(z,'zh')).join('')}
+      </div>`;
+    }
+  }
+  return '';
+}
+
+function optHtml(text, isAnswer){
+  let cls = 'opt';
+  if(phase==='right'){
+    if(isAnswer) cls += ' right lock';      // 自己选对了，标绿
+    else cls += ' lock';
+  } else if(phase==='wrong'){
+    // 只标红选错的那一项；正确项保持原样 —— 绝不把答案亮出来
+    if(picked===text) cls += ' wrong lock';
+    else cls += ' lock';
+  }
+  return `<button class="${cls}" data-answer="${isAnswer}" data-text="${text}">${text}</button>`;
+}
+
+function lkHtml(text, side){
+  let cls = 'lk' + (side==='zh'?' zh-side':'');
+  if(linkHit.has(side+'|'+text)) cls += ' hit';
+  if(linkMiss.includes(side+'|'+text)) cls += ' miss';
+  if(linkSel && linkSel.side===side && linkSel.text===text) cls += ' sel';
+  return `<button class="${cls}" data-side="${side}" data-text="${text}">${text}</button>`;
+}
+
+/* ---------- 底部 ---------- */
+function askFoot(){
+  const key = STEPS[idx].key;
+  if(key==='spell' || key==='cloze'){
+    return `<div class="row"><button class="btn primary wide" id="check">检查</button></div>`;
+  }
+  if(key==='fill'){
+    return `<div class="row"><button class="btn primary wide" id="check" disabled style="opacity:.45">填满后自动检查</button></div>`;
+  }
+  if(key==='link'){
+    return `<div class="row"><button class="btn ghost wide" id="skipOne">跳过</button></div>
+      <div class="legend">连完全部 4 对继续</div>`;
+  }
+  return `<div class="row"><button class="btn ghost wide" id="skipOne">跳过</button></div>
+    <div class="legend">选一个答案，或跳过</div>`;
+}
+
+function fbFoot(){
+  // 答对：只闪一行结果，0.85 秒自动进下一题
+  if(phase==='right'){
+    const last = idx >= STEPS.length-1;
+    return `<div class="fb mini">
+        <div class="head">✓ 答对了</div>
+        <div class="auto">${last ? '即将完成' : '自动进入下一题'}</div>
+      </div>`;
+  }
+  // 答错：只把选错的那项标红，不给答案；底部保留「跳过」，不做任何自动跳转
+  return `<div class="row"><button class="btn ghost wide" id="skipOne">跳过</button></div>
+    <div class="legend">答错了，马上恢复原样重做 · 或跳过</div>`;
+}
+
+/* ---------- 事件 ---------- */
+function bind(){
+  const key = STEPS[idx].key;
+
+  // 顶栏发音
+  document.getElementById('say').onclick = ()=>beep();
+
+  // 选择题
+  $q.querySelectorAll('.opt').forEach(b=>{
+    b.onclick = ()=>{
+      if(phase!=='ask') return;
+      picked = b.dataset.text;
+      submit(b.dataset.answer==='true');
+    };
+  });
+
+  // 听音
+  const horn = document.getElementById('horn');
+  if(horn) horn.onclick = ()=>{
+    horn.classList.remove('ring'); void horn.offsetWidth; horn.classList.add('ring');
+    beep();
+  };
+
+  // 拼写格子
+  const ins = [...$q.querySelectorAll('.slot.blank input')];
+  ins.forEach((el,i)=>{
+    el.oninput = ()=>{
+      el.value = el.value.replace(/[^a-zA-Z]/g,'').toLowerCase();
+      typed[+el.dataset.i] = el.value;
+      if(el.value && i < ins.length-1) ins[i+1].focus();
+      const allFilled = ins.every(x=>x.value);
+      const btn = document.getElementById('check');
+      if(btn){ btn.disabled = !allFilled; btn.style.opacity = allFilled?1:.45;
+        btn.textContent = allFilled ? '检查' : '填满后自动检查'; }
+      if(allFilled) setTimeout(()=>checkFill(), 220);
+    };
+    el.onkeydown = (e)=>{
+      if(e.key==='Backspace' && !el.value && i>0) ins[i-1].focus();
+    };
+  });
+  if(ins.length) setTimeout(()=>ins[0].focus(), 60);
+
+  // 单输入框
+  const box = document.getElementById('box');
+  if(box){
+    box.onkeydown = (e)=>{ if(e.key==='Enter'){ e.preventDefault(); key==='spell'?checkSpell():checkCloze(); } };
+    setTimeout(()=>box.focus(), 80);
+  }
+
+  // 检查按钮
+  const check = document.getElementById('check');
+  if(check) check.onclick = ()=>{
+    if(key==='spell') checkSpell();
+    else if(key==='cloze') checkCloze();
+    else if(key==='fill') checkFill();
+  };
+
+  // 连线
+  $q.querySelectorAll('.lk').forEach(b=>{
+    b.onclick = ()=>{
+      if(phase!=='ask') return;
+      const side = b.dataset.side, text = b.dataset.text;
+      if(linkHit.has(side+'|'+text)) return;
+      if(!linkSel){ linkSel = {side,text}; render(); return; }
+      if(linkSel.side===side){ linkSel={side,text}; render(); return; }
+      // 一英一中 → 判定
+      const en = side==='en'? text : linkSel.text;
+      const zh = side==='zh'? text : linkSel.text;
+      const ok = BANK[en] && BANK[en].brief===zh;
+      linkSel = null;
+      if(ok){
+        linkHit.add('en|'+en); linkHit.add('zh|'+zh);
+        beep();
+        if(linkHit.size >= 8){ submit(true); return; }
+        render();
+      } else {
+        linkMiss = ['en|'+en, 'zh|'+zh];
+        if(!wrongSteps.has(idx)){ wrongSteps.add(idx); wrong++; }
+        render();
+        // 连错只标红一下，然后恢复，用户接着连 —— 不跳题
+        setTimeout(()=>{ linkMiss=[]; render(); }, 700);
+      }
+    };
+  });
+
+  // 跳过：只跳这一种，接着练下一种
+  const skip = document.getElementById('skipOne');
+  if(skip) skip.onclick = ()=>{
+    if(advanceTimer){ clearTimeout(advanceTimer); advanceTimer=null; }
+    skipped++;
+    goNext();
+  };
+  const next = document.getElementById('next');
+  if(next) next.onclick = ()=>{ if(advanceTimer){ clearTimeout(advanceTimer); advanceTimer=null; } goNext(); };
+}
+
+/* ---------- 判定 ---------- */
+let advanceTimer = null;
+const AUTO_MS  = 850;     // 答对后停留多久，自动进下一题
+const WRONG_MS = 800;     // 答错后标红停留多久，然后恢复原样让用户重做
+let holdAuto = false;     // 截图态（?state=）冻结自动跳转
+
+function goNext(){
+  advanceTimer = null;
+  if(idx >= STEPS.length-1){ phase='done'; render(); }
+  else { idx++; resetStep(); }
+}
+
+/* 答错：把这一种恢复成「没答过」的样子，留在原题重做。
+   只清本步的作答状态，不碰前面已经过的题，也不动连线的落位。 */
+function retryStep(){
+  advanceTimer = null;
+  phase = 'ask';
+  picked = null; linkSel = null;
+  typed = []; typedText = ''; fillMark = {}; slots = [];
+  render();
+}
+
+function submit(ok){
+  if(ok){
+    phase = 'right';
+    render();
+    beep();
+    // 答对不用点：闪一下结果就进下一题
+    if(!holdAuto) advanceTimer = setTimeout(goNext, AUTO_MS);
+    return;
+  }
+  // 答错：同一步反复错只记一次，别把统计刷爆
+  if(!wrongSteps.has(idx)){ wrongSteps.add(idx); wrong++; }
+  phase = 'wrong';
+  render();
+  if(!holdAuto) advanceTimer = setTimeout(retryStep, WRONG_MS);
+}
+
+function checkFill(){
+  if(phase!=='ask') return;
+  fillMark = {};
+  BLANKS.forEach(i=>{ fillMark[i] = (typed[i]||'').toLowerCase()===W.en[i] ? 'ok' : 'no'; });
+  const right = BLANKS.every(i=> fillMark[i]==='ok');
+  // 标红/标绿（重渲染后靠 fillMark 复原）
+  $q.querySelectorAll('.slot.blank').forEach(el=>{
+    const i = +el.dataset.i;
+    el.classList.add(fillMark[i]);
+    const inp = el.querySelector('input'); if(inp) inp.disabled = true;
+  });
+  setTimeout(()=>submit(right), 320);
+}
+
+function checkSpell(){
+  const box = document.getElementById('box');
+  if(!box || phase!=='ask') return;
+  typedText = box.value.trim();
+  const ok = typedText.toLowerCase() === W.en;
+  submit(ok);
+}
+
+function checkCloze(){
+  const box = document.getElementById('box');
+  if(!box || phase!=='ask') return;
+  typedText = box.value.trim();
+  const ok = typedText.toLowerCase() === W.en;
+  submit(ok);
+}
+
+/* ---------- 完成页 ---------- */
+function renderDone(){
+  const secs = Math.max(1, Math.round((Date.now()-t0)/1000));
+  const total = STEPS.length;
+  const done = total - skipped;
+  const mm = secs>=60 ? Math.floor(secs/60)+' 分 '+(secs%60)+' 秒' : secs+' 秒';
+  $q.innerHTML = `<div class="done-wrap">
+    <div class="done-ring">✓</div>
+    <div class="done-title">${W.en} 练完了</div>
+    <div class="done-sub">${skipped>0 ? `跳过 ${skipped} 种，实际练了 ${done} 种` : `第 ${setNo+1} 套 · ${total} 种都过了一遍`}</div>
+    <div class="stat">
+      <div><b>${done}/${total}</b><small>练法</small></div>
+      <div><b>${wrong}</b><small>答错</small></div>
+      <div><b>${mm}</b><small>用时</small></div>
+    </div>
+    <div class="recall">
+      这个词下次会在 <b>第 2 天</b> 回来找你（当前记忆档 box=2）。
+      答错的题会自动降低下次的间隔。<br>
+      再点一次「练一下」，会随机换成另外一套。
+    </div>
+  </div>`;
+  $foot.innerHTML = `<div class="row">
+      <button class="btn primary wide" id="back">继续</button>
+    </div>`;
+  document.getElementById('back').onclick = ()=>{ idx=0; wrong=0; skipped=0; wrongSteps=new Set(); t0=Date.now(); resetStep(); };
+}
+
+/* 假发音：原型不引音频，给个可见反馈 */
+let ac = null;
+function beep(){
+  try{
+    ac = ac || new (window.AudioContext||window.webkitAudioContext)();
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type='sine'; o.frequency.value = 880;
+    g.gain.setValueAtTime(.06, ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(.0001, ac.currentTime+.16);
+    o.connect(g); g.connect(ac.destination);
+    o.start(); o.stop(ac.currentTime+.17);
+  }catch(e){}
+}
+
+document.getElementById('close').onclick = ()=>{};
+
+/* 深链：?set=1..4 指定套；?step=fill 跳到某题型；?state=right|wrong|done 看反馈态（截图用） */
+(function(){
+  const s = /[?&]set=([1-4])/.exec(location.search);
+  if(s){
+    setNo = +s[1] - 1;
+    STEPS = chainOf(setNo);
+    prepareChain(STEPS);
+  }
+  const m = /[?&]step=([a-z]+)/.exec(location.search);
+  if(m){
+    const i = STEPS.findIndex(s2=>s2.key===m[1]);
+    if(i>=0) idx = i;
+  }
+  // ?lift=140 试不同按钮高度（默认 104）
+  const lf = /[?&]lift=(\d+)/.exec(location.search);
+  if(lf) document.getElementById('app').style.setProperty('--lift', lf[1]+'px');
+  // 截图态不自动跳，否则拍不到反馈
+  if(/[?&]state=/.test(location.search)) holdAuto = true;
+})();
+
+resetStep();
+
+(function(){
+  const m = /[?&]state=(right|wrong|done)/.exec(location.search);
+  if(!m) return;
+  if(m[1]==='done'){ skipped = 1; wrong = 1; phase='done'; render(); return; }
+  const want = m[1]==='right';
+  const key = STEPS[idx].key;
+  setTimeout(()=>{
+    if(key==='choice'||key==='listen'||key==='rev'){
+      const opts = [...document.querySelectorAll('.opt')];
+      const t = opts.find(o=>o.dataset.answer === String(want));
+      if(t){ picked = t.dataset.text; submit(want); }
+    } else if(key==='fill'){
+      const ins = [...document.querySelectorAll('.slot.blank input')];
+      ins.forEach(el=>{
+        const i = +el.dataset.i;
+        el.value = want ? W.en[i] : 'z';
+        typed[i] = el.value;
+      });
+      checkFill();
+    } else if(key==='spell'||key==='cloze'){
+      const b = document.getElementById('box');
+      b.value = want ? W.en : 'wrongword';
+      key==='spell' ? checkSpell() : checkCloze();
+    } else if(key==='link'){
+      if(want){
+        [...document.querySelectorAll('.lk[data-side=en]')].forEach(x=>{
+          const e = x.dataset.text;
+          linkHit.add('en|'+e); linkHit.add('zh|'+BANK[e].brief);
+        });
+        submit(true);
+      } else {
+        // 故意连错一对，看红标
+        const en = document.querySelector('.lk[data-side=en]');
+        const zh = [...document.querySelectorAll('.lk[data-side=zh]')]
+          .find(z=>z.dataset.text !== BANK[en.dataset.text].brief);
+        en.classList.add('miss'); zh.classList.add('miss');
+        if(!wrongSteps.has(idx)){ wrongSteps.add(idx); wrong++; }
+      }
+    }
+  }, 140);
+})();
+
+/* ------------------------------------------------------------
+   ?linktest=1 连线稳定性：点一下（触发重渲染），左右两列顺序不能变
+   ------------------------------------------------------------ */
+(function(){
+  if(!/[?&]linktest=1/.test(location.search)) return;
+  setTimeout(()=>{
+    const snap = ()=> [...document.querySelectorAll('.lk[data-side=en]')]
+      .map(x=>x.dataset.text).join(',');
+    const before = snap();
+    const el = document.querySelector('.lk[data-side=en]');
+    if(!el){ document.title = 'LINK FAIL 没有连线项'; return; }
+    el.click();
+    setTimeout(()=>{
+      const after = snap();
+      document.title = (before && before===after)
+        ? 'LINK STABLE ' + after
+        : 'LINK JUMP ' + before + ' → ' + after;
+    }, 100);
+  }, 250);
+})();
+
+/* ------------------------------------------------------------
+   ?wrongtest=1 答错态：只标红、不出现反馈框、不出现绿色正确项，
+   而且**不跳题** —— 标红后恢复原样，留在原题让用户重做
+   ------------------------------------------------------------ */
+(function(){
+  if(!/[?&]wrongtest=1/.test(location.search)) return;
+  setTimeout(()=>{
+    const before = idx;
+    const b = [...document.querySelectorAll('.opt')].find(x=>x.dataset.answer==='false');
+    if(!b){ document.title = 'WRONGTEST FAIL 没有选项'; return; }
+    b.click();
+    // 先在错误态里看有没有泄露
+    setTimeout(()=>{
+      const fb    = !!document.querySelector('.fb');         // 不该有「再记一下」框
+      const green = !!document.querySelector('.opt.right');   // 不该把正确项标绿
+      const red   = !!document.querySelector('.opt.wrong');   // 应该只有自己选的那项红
+      const ph    = phase;
+      // 再等它恢复原样
+      setTimeout(()=>{
+        const redAfter  = !!document.querySelector('.opt.wrong');
+        const askable   = document.querySelectorAll('.opt:not(.lock)').length === 4;
+        const skipThere = !!document.getElementById('skipOne');
+        document.title = (ph==='wrong' && !fb && !green && red
+                          && idx===before && phase==='ask' && !redAfter && askable && skipThere)
+          ? 'WRONGTEST PASS 标红→原地恢复可重做，未跳题、未泄露答案'
+          : `WRONGTEST FAIL ph=${ph} idx=${idx} phase=${phase} fb=${fb} green=${green} red=${red} redAfter=${redAfter} askable=${askable} skip=${skipThere}`;
+      }, 1200);
+    }, 350);
+  }, 300);
+})();
+
+/* ------------------------------------------------------------
+   ?retrytest=1 先答错 → 恢复原样 → 再答对，验证「重做」这条路能走通
+   ------------------------------------------------------------ */
+(function(){
+  if(!/[?&]retrytest=1/.test(location.search)) return;
+  setTimeout(()=>{
+    const before = idx;
+    const bad = [...document.querySelectorAll('.opt')].find(x=>x.dataset.answer==='false');
+    if(!bad){ document.title = 'RETRYTEST FAIL 没有选项'; return; }
+    bad.click();
+    setTimeout(()=>{
+      if(phase!=='ask' || idx!==before){
+        document.title = `RETRYTEST FAIL 没恢复 phase=${phase} idx=${idx}`; return;
+      }
+      const good = [...document.querySelectorAll('.opt')].find(x=>x.dataset.answer==='true');
+      if(!good){ document.title = 'RETRYTEST FAIL 恢复后不能重选'; return; }
+      good.click();
+      setTimeout(()=>{
+        document.title = (idx===before+1 || phase==='done')
+          ? 'RETRYTEST PASS 答错→恢复→再答对→前进'
+          : `RETRYTEST FAIL 重做后没前进 idx=${idx} phase=${phase}`;
+      }, 1300);
+    }, 1100);
+  }, 300);
+})();
+
+/* ------------------------------------------------------------
+   ?auto=1 无头回归：全程只答对、不点任何按钮
+   断言「答对 → 自动进下一题」能一路推到完成页
+   结果写进 document.title，用 --dump-dom | grep title 读
+   ------------------------------------------------------------ */
+(function(){
+  if(!/[?&]auto=1/.test(location.search)) return;
+  const wait = ms => new Promise(r=>setTimeout(r, ms));
+  (async ()=>{
+    await wait(120);
+    for(let i=0; i<STEPS.length; i++){
+      const key = STEPS[idx].key;
+      const before = idx;
+      if(key==='choice'||key==='listen'||key==='rev'){
+        const b = [...document.querySelectorAll('.opt')].find(x=>x.dataset.answer==='true');
+        if(!b){ document.title = 'AUTO FAIL 找不到正确选项 @'+key; return; }
+        b.click();
+      } else if(key==='fill'){
+        const ins = [...document.querySelectorAll('.slot.blank input')];
+        if(!ins.length){ document.title = 'AUTO FAIL 没有空格 @fill'; return; }
+        for(const el of ins){
+          el.value = W.en[+el.dataset.i];
+          el.dispatchEvent(new Event('input'));
+        }
+      } else if(key==='spell'||key==='cloze'){
+        const b = document.getElementById('box');
+        if(!b){ document.title = 'AUTO FAIL 没有输入框 @'+key; return; }
+        b.value = W.en;
+        document.getElementById('check').click();
+      } else if(key==='link'){
+        let guard = 0;
+        while(linkHit.size < 8 && guard++ < 12){
+          const en = [...document.querySelectorAll('.lk[data-side=en]')].find(x=>!x.classList.contains('hit'));
+          if(!en) break;
+          const enText = en.dataset.text;
+          en.click();
+          const zh = [...document.querySelectorAll('.lk[data-side=zh]')]
+            .find(z=>z.dataset.text === BANK[enText].brief);
+          if(!zh){ document.title = 'AUTO FAIL 找不到配对 @link'; return; }
+          zh.click();
+          await wait(40);
+        }
+      }
+      // 答对后什么都不点，等自动跳（850ms + 判定/动画余量）
+      await wait(1500);
+      if(phase==='done') break;
+      if(idx !== before + 1){
+        document.title = 'AUTO FAIL 没有自动跳 @'+key+' idx='+idx+' phase='+phase;
+        return;
+      }
+    }
+    await wait(200);
+    document.title = (phase==='done' && wrong===0)
+      ? 'AUTO PASS set='+(setNo+1)+' steps='+STEPS.length+' wrong=0 无需点继续'
+      : 'AUTO FAIL phase='+phase+' wrong='+wrong;
+  })();
+})();
+</script>
+</body>
+</html>
