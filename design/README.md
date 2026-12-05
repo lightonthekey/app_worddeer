@@ -96,7 +96,7 @@
 1. **原型**：在 `design/` 里新建或改现有 `demo*.html`，浏览器打开就能点。
    - 单文件、无构建、词库数据内联或 `<script src>` 引 json
    - 交互要真实可点（配对、锁、toast、结算都做出来）
-2. **定稿**：无头 Chrome 截图留档到 `design/shots/`：
+2. **定稿**：无头 Chrome 截图留档到 `design/shots/`（该目录已 gitignore，截图只在本机留档，不进仓库）：
    ```
    "C:\Program Files\Google\Chrome\Application\chrome.exe" --headless=new --no-proxy-server ^
      --force-prefers-reduced-motion --hide-scrollbars --virtual-time-budget=4000 ^

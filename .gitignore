@@ -52,3 +52,5 @@ app.*.map.json
 .workbuddy/
 
 design/temp
+# 截图/录屏等验证产物：只在本机留档，不进仓库（196 张、27MB）
+design/shots/
