@@ -223,6 +223,114 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  // ---------------- 连线页 ----------------
+
+  /// 一路跳过到第 4 步（连线），并把这一步预生成的数据取出来对账
+  Future<PStep> toLink(WidgetTester t) async {
+    await mount(t);
+    for (var k = 0; k < 3; k++) {
+      await t.tap(find.text('跳过'));
+      await t.pump(const Duration(milliseconds: 30));
+    }
+    final s = PracticePlan.build(target(), setNo: 0, random: _FixedRandom(3))[3];
+    expect(s.type, PType.link);
+    return s;
+  }
+
+  InkWell cell(WidgetTester t, int side, int idx) =>
+      t.widget<InkWell>(find.byKey(ValueKey('lk$side-$idx')));
+
+  testWidgets('连线：连对一对，左右两格一起变「已连对」并锁死', (tester) async {
+    final s = await toLink(tester);
+    final r = s.right.indexOf(0);
+
+    await tester.tap(find.text(s.left[0]));
+    await tester.pump();
+    await tester.tap(find.text(s.leftBrief[0]));
+    await tester.pump(const Duration(milliseconds: 40));
+
+    // 只绿左边是 bug：右边那格必须同样锁定，否则用户看不出哪些中文已用掉
+    expect(cell(tester, 0, 0).onTap, isNull, reason: '左列连对后不能再点');
+    expect(cell(tester, 1, r).onTap, isNull, reason: '右列连对后也要锁');
+    expect(find.byIcon(Icons.check_rounded), findsNWidgets(2),
+        reason: '两侧各给一个小勾，色弱也能分辨');
+
+    // 再点一次已经连对的释义，不能判错
+    await tester.tap(find.text(s.leftBrief[0]), warnIfMissed: false);
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(find.textContaining('答错了'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('连线：先点中文再点英文，一样连得上', (tester) async {
+    final s = await toLink(tester);
+    final r = s.right.indexOf(1);
+
+    await tester.tap(find.text(s.leftBrief[1]));
+    await tester.pump();
+    await tester.tap(find.text(s.left[1]));
+    await tester.pump(const Duration(milliseconds: 40));
+
+    expect(cell(tester, 0, 1).onTap, isNull);
+    expect(cell(tester, 1, r).onTap, isNull);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('连线：连错只标红，已连对的一对不丢；4 对连完自动判对', (tester) async {
+    final s = await toLink(tester);
+
+    // 先连对一对
+    await tester.tap(find.text(s.left[0]));
+    await tester.pump();
+    await tester.tap(find.text(s.leftBrief[0]));
+    await tester.pump(const Duration(milliseconds: 40));
+
+    // 再故意连错：左 1 去配一个「既不是 0 也不是 1」的释义（那格还没被锁）
+    final wrongR = [0, 1, 2, 3]
+        .firstWhere((i) => s.right[i] != 0 && s.right[i] != 1);
+    await tester.tap(find.text(s.left[1]));
+    await tester.pump();
+    await tester.tap(find.text(s.leftBrief[s.right[wrongR]]));
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(find.textContaining('答错了'), findsOneWidget);
+
+    // 恢复后：刚连对的那一对还在（不能因为错一次就清零重来）
+    await tester.pump(const Duration(milliseconds: 900));
+    expect(cell(tester, 0, 0).onTap, isNull, reason: '已连对的一对要保住');
+    expect(find.textContaining('答错了'), findsNothing);
+
+    // 剩下 3 对逐个连完（第 1 对已连，跳过）
+    for (var i = 1; i < 4; i++) {
+      await tester.tap(find.text(s.left[i]));
+      await tester.pump();
+      await tester.tap(find.text(s.leftBrief[i]));
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(find.text('答对了'), findsOneWidget, reason: '4 对连完自动判对，不用再点按钮');
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('小屏 320×568：连线全连对也不溢出（带对勾的那一行）', (tester) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final s = await toLink(tester);
+    for (var i = 0; i < 4; i++) {
+      await tester.tap(find.text(s.left[i]));
+      await tester.pump();
+      await tester.tap(find.text(s.leftBrief[i]));
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(tester.takeException(), isNull, reason: '第 ${i + 1} 对连上后溢出');
+    }
+    expect(find.text('答对了'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
   // 四种屏宽 × 四套链：每一屏、每一步都不能溢出，且每一步都有出口
   for (final size in const [Size(390, 844), Size(360, 640), Size(320, 568)]) {
     testWidgets('${size.width.toInt()}×${size.height.toInt()}：四套链逐屏走完都不溢出',

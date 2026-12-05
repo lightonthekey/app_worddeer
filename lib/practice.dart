@@ -252,8 +252,14 @@ class _PracticePageState extends State<PracticePage> {
   /// 错过的题号。同一步反复错只记一次，否则统计会被刷爆
   final Set<int> _wrongSteps = {};
 
+  /// 已连对的英文（left 下标）。右侧释义是不是已连对由 `_s.right` 反查，
+  /// 不再单独存一份 —— 两列永远一致，不会出现「一边绿一边白」。
   Set<int> _linkHit = {};
+
+  /// 选中的英文（left 下标）与选中的中文（right 列下标），互斥，最多一个非空。
+  /// 两侧都能先点，先点中文再点英文照样连得上。
   int? _linkSel;
+  int? _linkSelR;
   int? _missL;
   int? _missR;
 
@@ -323,6 +329,8 @@ class _PracticePageState extends State<PracticePage> {
       _picked = '';
       _missL = null;
       _missR = null;
+      _linkSel = null;
+      _linkSelR = null;
       _fillCtl.clear();
       _spellCtl.clear();
     });
@@ -343,6 +351,7 @@ class _PracticePageState extends State<PracticePage> {
       _picked = '';
       _linkHit = {};
       _linkSel = null;
+      _linkSelR = null;
       _missL = null;
       _missR = null;
       _fillCtl.clear();
@@ -383,28 +392,51 @@ class _PracticePageState extends State<PracticePage> {
 
   void _tapLink(int side, int idx) {
     if (_right || _wrongNow) return;
+
+    // 已连对的两侧都不能再点。右侧若只是「看着白」还能点，
+    // 用户会把已经连对的那一对再点一次，直接判错并给词条降档。
+    final taken =
+        side == 0 ? _linkHit.contains(idx) : _linkHit.contains(_s.right[idx]);
+    if (taken) return;
+
     if (side == 0) {
-      if (_linkHit.contains(idx)) return;
-      setState(() => _linkSel = idx);
+      // 已经选了一个中文 → 这一下就是判定
+      if (_linkSelR != null) {
+        _judgeLink(idx, _linkSelR!);
+        return;
+      }
+      // 再点一次同一格 = 取消选中
+      setState(() => _linkSel = _linkSel == idx ? null : idx);
       return;
     }
-    final l = _linkSel;
-    if (l == null) return;
-    if (_s.right[idx] == l) {
+
+    // 已经选了一个英文 → 这一下就是判定
+    if (_linkSel != null) {
+      _judgeLink(_linkSel!, idx);
+      return;
+    }
+    setState(() => _linkSelR = _linkSelR == idx ? null : idx);
+  }
+
+  /// 一英一中配上了就锁死两格；配错了只标红，不揭答案。
+  void _judgeLink(int l, int r) {
+    if (_s.right[r] == l) {
       HapticFeedback.selectionClick();
       setState(() {
         _linkHit.add(l);
         _linkSel = null;
+        _linkSelR = null;
       });
       if (_linkHit.length == _s.left.length) _submit(true);
-    } else {
-      setState(() {
-        _missL = l;
-        _missR = idx;
-        _linkSel = null;
-      });
-      _submit(false);
+      return;
     }
+    setState(() {
+      _missL = l;
+      _missR = r;
+      _linkSel = null;
+      _linkSelR = null;
+    });
+    _submit(false);
   }
 
   // ---------------- 界面 ----------------
@@ -554,7 +586,9 @@ class _PracticePageState extends State<PracticePage> {
         ? '答错了，马上恢复原样重做 · 或跳过'
         : (t == PType.fill
             ? '填满后自动检查 · 或跳过'
-            : (t == PType.link ? '连完全部 4 对继续 · 或跳过' : '选一个答案，或跳过'));
+            : (t == PType.link
+                ? '连完全部 ${_s.left.length} 对继续 · 或跳过'
+                : '选一个答案，或跳过'));
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -1094,7 +1128,7 @@ class _PracticePageState extends State<PracticePage> {
                   style: TextStyle(
                       fontSize: 15, fontWeight: FontWeight.w700, color: kInk)),
               const SizedBox(height: 6),
-              Text('$n 对 · 点一个英文，再点它的中文',
+              Text('$n 对 · 英文和中文各点一个',
                   style: TextStyle(fontSize: 12, color: kMuted)),
             ],
           ),
@@ -1117,8 +1151,11 @@ class _PracticePageState extends State<PracticePage> {
 
   Widget _linkCell({required int side, required int idx}) {
     // side 0 = 左列（英文，下标即 left 下标）；1 = 右列（第 idx 个释义）
-    final hit = side == 0 && _linkHit.contains(idx);
-    final sel = side == 0 && _linkSel == idx;
+    // 右侧是不是已连对，用 left 下标反查，两列永远同步变绿
+    final hit = side == 0
+        ? _linkHit.contains(idx)
+        : _linkHit.contains(_s.right[idx]);
+    final sel = side == 0 ? _linkSel == idx : _linkSelR == idx;
     final miss = (side == 0 && _missL == idx) || (side == 1 && _missR == idx);
     final text = side == 0 ? _s.left[idx] : _s.leftBrief[_s.right[idx]];
 
@@ -1144,6 +1181,7 @@ class _PracticePageState extends State<PracticePage> {
       selected: sel || hit,
       label: (side == 0 ? '英文 $text' : '释义 $text') + (hit ? '，已连对' : ''),
       child: InkWell(
+        key: ValueKey('lk$side-$idx'),
         borderRadius: BorderRadius.circular(13),
         onTap: hit ? null : () => _tapLink(side, idx),
         child: Container(
@@ -1155,12 +1193,24 @@ class _PracticePageState extends State<PracticePage> {
             borderRadius: BorderRadius.circular(13),
             border: Border.all(color: border, width: hit || miss || sel ? 1.4 : 1),
           ),
-          child: Text(
-            text,
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: side == 0 ? 13.5 : 14, color: fg),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              // 连对了给一个小勾：只靠颜色，色弱用户分不出绿和红
+              if (hit) ...[
+                Icon(Icons.check_rounded, size: 14, color: kGreen),
+                const SizedBox(width: 4),
+              ],
+              Flexible(
+                child: Text(
+                  text,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: side == 0 ? 13.5 : 14, color: fg),
+                ),
+              ),
+            ],
           ),
         ),
       ),
