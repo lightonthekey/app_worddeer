@@ -1127,19 +1127,14 @@ class _PracticePageState extends State<PracticePage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _card(
-          child: Column(
-            children: [
-              Text('把单词和释义连起来',
-                  style: TextStyle(
-                      fontSize: 15, fontWeight: FontWeight.w700, color: kInk)),
-              const SizedBox(height: 6),
-              Text('$n 对 · 英文和中文各点一个',
-                  style: TextStyle(fontSize: 12, color: kMuted)),
-            ],
-          ),
+        // 连线本身就是这一页在干什么，不需要再拿一张卡解释「把单词和释义连起来」。
+        // 只留一行标签，让人一眼确认当前题型。
+        Padding(
+          padding: const EdgeInsets.only(left: 2, bottom: 10),
+          child: Text('选择配对',
+              style: TextStyle(
+                  fontSize: 13, fontWeight: FontWeight.w600, color: kMuted)),
         ),
-        const SizedBox(height: 14),
         for (var r = 0; r < n; r++)
           Padding(
             padding: const EdgeInsets.only(bottom: 9),
@@ -1170,7 +1165,7 @@ class _PracticePageState extends State<PracticePage> {
     Color fg = kInk;
     if (hit) {
       // 连对的这一对「用掉了」——置灰退到背景里，不再抢注意力。
-      // 仍留一个 ✓：只靠颜色区分「已用/未用」，色弱用户看不出来。
+      // 格子已锁死（onTap: null），灰底灰字就是「已用掉」的唯一标识。
       border = kLine;
       bg = kN1;
       fg = kMuted;
@@ -1201,24 +1196,12 @@ class _PracticePageState extends State<PracticePage> {
             borderRadius: BorderRadius.circular(13),
             border: Border.all(color: border, width: miss || sel ? 1.4 : 1),
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              // 连对了给一个小勾：只靠颜色，色弱用户分不出灰和绿
-              if (hit) ...[
-                Icon(Icons.check_rounded, size: 14, color: kMuted),
-                const SizedBox(width: 4),
-              ],
-              Flexible(
-                child: Text(
-                  text,
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: side == 0 ? 13.5 : 14, color: fg),
-                ),
-              ),
-            ],
+          child: Text(
+            text,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: side == 0 ? 13.5 : 14, color: fg),
           ),
         ),
       ),

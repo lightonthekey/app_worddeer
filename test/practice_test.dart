@@ -260,6 +260,11 @@ void main() {
     final s = await toLink(tester);
     final r = s.right.indexOf(0);
 
+    // 连线本身就是这一页在干什么：只要左上角一行题型标签，不再拿卡片解释两行
+    expect(find.text('选择配对'), findsOneWidget, reason: '左上角题型标题');
+    expect(find.textContaining('把单词和释义连起来'), findsNothing,
+        reason: '说明卡已删，别再放回来');
+
     await tester.tap(find.text(s.left[0]));
     await tester.pump();
     await tester.tap(find.text(s.leftBrief[0]));
@@ -273,8 +278,9 @@ void main() {
         reason: '连对的英文要置灰');
     expect(tester.widget<Text>(find.text(s.leftBrief[0])).style?.color, kMuted,
         reason: '连对的释义要置灰');
-    expect(find.byIcon(Icons.check_rounded), findsNWidgets(2),
-        reason: '两侧各给一个小勾，色弱也能分辨');
+    // 置灰已经说明「用掉了」，格子里不再加勾
+    expect(find.byIcon(Icons.check_rounded), findsNothing,
+        reason: '已连对的格子不加勾');
 
     // 再点一次已经连对的释义，不能判错
     await tester.tap(find.text(s.leftBrief[0]), warnIfMissed: false);
@@ -334,7 +340,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('小屏 320×568：连线全连对也不溢出（带对勾的那一行）', (tester) async {
+  testWidgets('小屏 320×568：连线全连对也不溢出（置灰后行高不变）', (tester) async {
     tester.view.physicalSize = const Size(320, 568);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
