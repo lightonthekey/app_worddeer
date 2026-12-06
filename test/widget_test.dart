@@ -7,6 +7,7 @@ import 'package:app_worddeer/curriculum.dart';
 import 'package:app_worddeer/entitlement.dart';
 import 'package:app_worddeer/main.dart';
 import 'package:app_worddeer/pages/home.dart';
+import 'package:app_worddeer/pages/level_words.dart';
 import 'package:app_worddeer/pages/match.dart';
 import 'package:app_worddeer/pages/session.dart';
 import 'package:app_worddeer/progress.dart';
@@ -47,6 +48,25 @@ void main() {
     await tester.ensureVisible(label);
     await tester.pumpAndSettle();
     await tester.tap(label);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
+
+    // 关卡第一步是认词：20 个词不压一屏，要滑到底才有「开始关卡」
+    expect(find.textContaining('认词 · '), findsOneWidget);
+    expect(find.textContaining('个新词 · 上下滑动'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('开始关卡 →'),
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byType(LevelWordsPage),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('开始关卡 →'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 800));
 

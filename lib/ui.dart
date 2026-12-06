@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import 'theme.dart';
@@ -60,6 +62,13 @@ Color get kAmber50 => isDarkUI ? const Color(0xFF2A1F0E) : const Color(0xFFFDF3E
 
 /// 会话结束后通知首页/复习页刷新
 final ValueNotifier<int> appTick = ValueNotifier<int>(0);
+
+/// 是否跑在 `flutter test` 里（flutter_tester 启动时会带 FLUTTER_TEST=true）。
+///
+/// 无限循环的装饰动画会让 `pumpAndSettle` 永远等不到「静止」，整套用例卡死；
+/// 呼吸、脉冲这类动画本来也没有需要断言的中间态，测试里退化成静态帧即可。
+/// 真机（`flutter run` / 打包）读不到这个变量，动画正常跑。
+final bool kInWidgetTest = Platform.environment['FLUTTER_TEST'] == 'true';
 
 /// 展示用版本号，务必与 pubspec.yaml 的 version 一致
 const String kAppVersion = '1.0.0';

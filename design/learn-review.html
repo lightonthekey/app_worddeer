@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>复习页学新词 · 一页一个词</title>
+<script src="wb-theme.js"></script>
+<style>
+:root{
+  --card:#FFFFFF;
+  --ok:#58CC02; --ok-50:#EAF9EF; --ok-ink:#237A00;
+  --amber:#E0A020; --amber-50:#FDF3E6; --amber-ink:#8A5B00;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  background:var(--edge);color:var(--ink);
+  display:flex;align-items:flex-start;justify-content:center;gap:24px;
+  padding:24px 20px 40px;overflow-x:auto;
+}
+
+/* ================= 评审面板 ================= */
+.panel{
+  width:272px;flex:none;background:#fff;border:1px solid var(--line);border-radius:18px;
+  padding:16px 16px 14px;font-size:11.5px;line-height:1.66;
+  box-shadow:0 18px 40px -28px rgba(24,34,64,.5);
+}
+.panel h1{margin:0 0 2px;font-size:14px;font-weight:800;letter-spacing:-.2px}
+.panel .sub{color:var(--muted);font-size:10.5px;margin-bottom:10px}
+.panel h2{
+  margin:13px 0 5px;font-size:10px;font-weight:800;color:var(--muted);
+  letter-spacing:.8px;text-transform:uppercase;
+}
+.panel p{margin:0;color:#3A4356}
+.panel b{font-weight:700}
+.panel .warn{color:#8A5B00}
+.panel ul{margin:0;padding-left:14px;color:#4A5364}
+.panel ul li{margin:3px 0}
+.panel code{
+  font-family:ui-monospace,Menlo,Consolas,monospace;font-size:10px;
+  background:var(--n1);border-radius:4px;padding:1px 4px;color:var(--primary-deep);
+}
+.btns{display:flex;gap:6px;margin-top:12px}
+.btns button{
+  flex:1;height:34px;border-radius:10px;cursor:pointer;font-family:inherit;
+  border:1px solid var(--line);background:none;color:var(--muted);
+  font-size:10.5px;font-weight:800;padding:0 2px;
+}
+.btns button.on{background:var(--primary);border-color:var(--primary);color:#fff}
+.hint{
+  margin-top:10px;padding:8px 10px;border-radius:10px;background:var(--n1);
+  color:var(--muted);font-size:10px;line-height:1.6;
+}
+
+/* ================= 手机 ================= */
+.phone{
+  position:relative;width:390px;height:844px;flex:none;background:var(--bg);
+  display:flex;flex-direction:column;overflow:hidden;border-radius:26px;
+  box-shadow:0 24px 60px -20px rgba(24,34,64,.45);
+}
+.sb{
+  height:26px;flex:none;display:flex;align-items:center;justify-content:space-between;
+  padding:0 22px;font-size:11px;font-weight:600;color:#333C50;
+}
+.sb-r{letter-spacing:2px;opacity:.55;font-size:9px}
+
+/* ---------- 复习页 ---------- */
+.rv{flex:1;min-height:0;padding:12px 20px 0;overflow:hidden}
+.rv h1{margin:0;font-size:21px;font-weight:700;letter-spacing:-.2px}
+.rv .sub{font-size:12px;color:var(--muted);margin-top:4px}
+
+.due{
+  margin-top:16px;background:var(--card);border:1px solid var(--line);
+  border-radius:18px;padding:15px 18px;display:flex;align-items:center;
+}
+.due + .due{margin-top:12px}
+.due .num{font-size:30px;font-weight:700;color:var(--primary);line-height:1.05}
+.due .cap{font-size:12px;color:var(--muted);margin-top:2px}
+.due .go{
+  margin-left:auto;border:0;cursor:pointer;font-family:inherit;
+  background:var(--primary);color:#fff;font-size:13.5px;font-weight:600;
+  padding:13px 20px;border-radius:14px;box-shadow:0 3px 0 var(--primary-deep);
+}
+.due .go:active{transform:translateY(1px);box-shadow:0 2px 0 var(--primary-deep)}
+.due .go.soft{
+  background:var(--primary-50);color:var(--primary-deep);
+  border:1px solid var(--pri-line);box-shadow:none;padding:12px 19px;
+}
+.due .go.soft:active{transform:translateY(1px);box-shadow:none}
+
+.ndone{
+  display:none;margin-top:8px;padding-left:2px;
+  font-size:10px;font-weight:600;color:var(--ok-ink);
+}
+.ndone.on{display:block}
+
+.sec{display:flex;align-items:baseline;margin-top:20px;margin-bottom:10px}
+.sec b{font-size:15px;font-weight:600}
+.sec span{margin-left:auto;font-size:11px;color:var(--muted)}
+
+.wtile{
+  background:var(--card);border:1px solid var(--line);border-radius:14px;
+  padding:11px 13px;margin-bottom:9px;display:flex;align-items:center;gap:8px;
+}
+.wtile .wt{flex:1;min-width:0}
+.wtile .en{font-size:14.5px;font-weight:600}
+.wtile .en i{font-style:normal;font-size:10.5px;font-weight:400;color:var(--muted);margin-left:5px}
+.wtile .zh{font-size:11.5px;color:var(--muted);margin-top:2px}
+.wtile .badge{
+  font-size:9.5px;color:var(--primary-deep);background:var(--primary-50);
+  padding:2px 7px;border-radius:20px;
+}
+.wtile .spk{font-size:12px;opacity:.45}
+
+.navbar{
+  flex:none;height:62px;display:flex;background:var(--card);
+  border-top:1px solid var(--line);
+}
+.navbar div{
+  flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:2px;font-size:10px;font-weight:600;color:var(--muted);
+}
+.navbar div.on{color:var(--primary)}
+.navbar em{font-style:normal;font-size:17px;line-height:1}
+
+/* ---------- 通用顶栏 ---------- */
+.lbar{flex:none;height:52px;display:flex;align-items:center;gap:8px;padding:0 14px 0 10px}
+.lbar .x{
+  width:34px;height:34px;border-radius:50%;border:0;background:none;cursor:pointer;
+  display:grid;place-items:center;font-size:17px;color:#525C74;font-family:inherit;
+}
+.lbar .ttl{flex:1;min-width:0}
+.lbar .ttl b{display:block;font-size:14.5px;font-weight:700;line-height:1.25}
+.lbar .ttl small{display:block;font-size:10px;color:var(--muted);margin-top:1px}
+.lbar .skip{
+  border:0;background:none;cursor:pointer;font-family:inherit;font-size:11.5px;
+  font-weight:600;color:var(--muted);padding:6px 4px;
+}
+.lmeta{
+  flex:none;display:flex;align-items:baseline;justify-content:space-between;
+  padding:5px 20px 0;font-size:10.5px;color:var(--muted);
+}
+.lmeta b{font-size:11.5px;font-weight:800;color:var(--primary-deep)}
+.lbar2{flex:none;height:4px;margin:8px 20px 0;border-radius:9px;background:var(--n1);overflow:hidden}
+.lbar2 i{display:block;height:100%;border-radius:9px;background:var(--primary);transition:width .25s}
+
+.lfoot{flex:none;padding:11px 20px 20px}
+/* 学习页：按钮上移到中间偏下，底部留出拇指区 */
+#wfoot{padding:11px 20px 152px}
+/* 认词页：按钮跟着列表走，滑到底时停在中间偏下，底部留拇指区 */
+#p-learn .lfoot{padding:20px 20px 152px}
+.cta{
+  width:100%;height:50px;border:0;border-radius:15px;cursor:pointer;font-family:inherit;
+  background:var(--primary);color:#fff;font-size:15px;font-weight:700;
+  box-shadow:0 4px 0 var(--primary-deep);
+}
+.cta:active{transform:translateY(2px);box-shadow:0 2px 0 var(--primary-deep)}
+.fh{text-align:center;font-size:10px;color:var(--muted);margin-top:8px}
+
+/* ---------- 单页单词 ---------- */
+.wcard{
+  flex:1;min-height:0;margin:12px 20px 0;background:var(--card);
+  border:1px solid var(--line);border-radius:24px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:26px 22px;cursor:pointer;position:relative;
+  box-shadow:0 18px 40px -30px rgba(24,34,64,.55);
+  transition:transform .14s;
+}
+.wcard:active{transform:scale(.994)}
+.wtop{
+  position:absolute;top:16px;left:20px;
+  font-size:10px;color:var(--muted);letter-spacing:.2px;
+}
+.whint{
+  position:absolute;bottom:16px;left:0;right:0;text-align:center;
+  font-size:10px;color:var(--muted);opacity:.85;
+}
+.wbig{
+  font-size:40px;font-weight:700;letter-spacing:-.8px;line-height:1.15;
+  text-align:center;word-break:break-word;
+}
+.wph{font-size:14px;color:var(--muted);margin-top:10px;letter-spacing:.2px}
+.wspk{
+  width:46px;height:46px;border-radius:50%;border:0;margin-top:18px;
+  background:var(--primary-50);color:var(--primary);font-size:16px;
+  cursor:pointer;display:grid;place-items:center;transition:transform .14s;
+}
+.wspk:active{transform:scale(.93)}
+.wspk.hit{animation:ring .5s ease}
+@keyframes ring{0%{transform:scale(1)}40%{transform:scale(1.12)}100%{transform:scale(1)}}
+.wdiv{width:26px;height:2px;border-radius:2px;background:var(--n2);margin:22px 0}
+.wzh{font-size:22px;font-weight:600;text-align:center;line-height:1.4}
+.wde{
+  font-size:13px;color:var(--muted);text-align:center;line-height:1.7;
+  margin-top:9px;max-width:260px;
+}
+
+/* 学完 */
+.wdone{
+  flex:1;display:none;flex-direction:column;align-items:center;
+  justify-content:center;padding:0 30px;position:relative;
+}
+.wdone.on{display:flex}
+.okring{
+  width:76px;height:76px;border-radius:50%;background:var(--ok-50);color:var(--ok-ink);
+  display:grid;place-items:center;font-size:32px;font-weight:700;
+}
+.dt{font-size:19px;font-weight:700;margin-top:18px}
+.dd{font-size:12px;color:var(--muted);margin-top:8px;text-align:center;line-height:1.7}
+/* 完成页的按钮跟学习页同高：固定在中间偏下，不贴底 */
+.dbtns{
+  position:absolute;left:30px;right:30px;bottom:152px;
+  display:flex;flex-direction:column;gap:10px;
+}
+
+/* ---------- 关卡认词：行距放大，可下滑 ---------- */
+.lscroll{
+  flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+  scrollbar-width:none;-ms-overflow-style:none;
+}
+.lscroll::-webkit-scrollbar{display:none}
+.wlist{
+  flex:none;margin:12px 18px 0;background:var(--card);
+  border:1px solid var(--line);border-radius:16px;
+  display:flex;flex-direction:column;overflow:hidden;
+  box-shadow:0 10px 24px -20px rgba(24,34,64,.5);
+}
+.wrow{
+  flex:none;height:58px;display:flex;align-items:center;gap:8px;
+  padding:0 30px 0 12px;border-bottom:1px solid var(--n1);cursor:pointer;
+  transition:background .14s;position:relative;
+}
+.wrow:last-child{border-bottom:0}
+.wrow:active{background:var(--n1)}
+.wrow .ix{
+  width:15px;flex:none;font-size:9.5px;color:var(--n3);
+  font-variant-numeric:tabular-nums;text-align:right;
+}
+.wrow .w{
+  width:104px;flex:none;font-size:15px;font-weight:600;letter-spacing:-.1px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.wrow .ph{
+  flex:1;min-width:0;font-size:10.5px;color:var(--muted);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.wrow .zh{font-size:12px;color:#4A5364;white-space:nowrap}
+.wrow .ck{
+  position:absolute;right:12px;top:50%;transform:translateY(-50%);
+  font-size:12.5px;font-weight:700;color:var(--primary);
+  opacity:0;transition:opacity .16s;
+}
+.wrow.heard .ck{opacity:1}
+</style>
+</head>
+<body>
+
+<!-- ==================== 评审面板 ==================== -->
+<div class="panel">
+  <h1>复习页学新词 · 一页一个词</h1>
+  <div class="sub">复习页卡片简化；学习页改成单页单词流</div>
+
+  <h2>1 · 复习页：跟「待复习」卡同构</h2>
+  <p>只剩 <b>数字 + 一行说明 + 按钮</b>。不放词条预览、今日进度、底部提示 ——
+     那些点进去都有，留在外面只是噪音。</p>
+  <ul>
+    <li>「20 个新词待学 · U21」+「学习单词」；</li>
+    <li>学完一批，原地换成 U22 的 20 个，下面一行小绿字确认已进复习队列；</li>
+    <li>按钮用浅底，不跟上面的「开始复习」抢。</li>
+  </ul>
+
+  <h2>2 · 学习页：一页一个词</h2>
+  <p>大字 + 音标 + 喇叭 + 中文 + 一句英文解释，<b>点「继续」才到下一个</b>。
+     顶部「第 3 / 20 个」和进度条给出位置感。</p>
+  <ul>
+    <li>点卡片或喇叭再听一遍，不跳词；</li>
+    <li>最后一个按钮变「学完这 20 个」；</li>
+    <li>学完只剩一个「继续」，回到配对。</li>
+    <li>「继续」不贴底：固定在<b>中间偏下</b>，底部留 ~150px 空白，单手拇指不用往下蜷。</li>
+  </ul>
+
+  <h2>3 · 认词页（关卡）：行距放大，可下滑</h2>
+  <p>不再把 20 个压进一屏。行高从 32px 放到 <b>58px</b>，点击区够大、扫读也不挤，
+     列表自然超出一屏、上下滑。<b>「开始关卡」跟着列表走</b>，滑到底才出现，不再吸底。</p>
+  <ul>
+    <li>点过的行<b>右侧打勾</b>，底色和文字都不变，再点取消；</li>
+    <li>顶部标题栏固定不动，只有词表和按钮在滚；</li>
+    <li>首屏露 12 行左右，最后一行被切一半 —— 这个缺口本身就是「还能往下滑」的提示。</li>
+    <li>滑到底时按钮停在<b>中间偏下</b>（底边距 152px），跟学习页的「继续」同一高度。</li>
+  </ul>
+
+  <h2>待你定</h2>
+  <ul>
+    <li>单页要不要加「认识 / 不认识」两个按钮？现在只有「继续」，不采集反馈；</li>
+    <li>学完这批是自动进配对，还是留在复习页继续下一批。</li>
+  </ul>
+
+  <div class="btns">
+    <button data-rv="0" class="on">复习页</button>
+    <button data-rv="1">学完一批</button>
+    <button data-done="1">看学完页</button>
+  </div>
+
+  <div class="hint">中间学习页可点「继续」翻词，点卡片再听一遍；「继续」已从贴底移到中间偏下。
+    最右边是关卡认词，行距放大、<b>可以上下滑</b>，滑到底才有「开始关卡」。</div>
+</div>
+
+<!-- ==================== 手机 A：复习页 ==================== -->
+<div class="phone" id="p-review">
+  <div class="sb"><span>9:41</span><span class="sb-r">●●● ▮</span></div>
+
+  <div class="rv">
+    <h1>复习</h1>
+    <div class="sub">按记忆曲线安排，到期才出现</div>
+
+    <div class="due">
+      <div>
+        <div class="num">12</div>
+        <div class="cap">个词待复习</div>
+      </div>
+      <button class="go">开始复习</button>
+    </div>
+
+    <div class="due" id="learnCard">
+      <div>
+        <div class="num" id="nnum">20</div>
+        <div class="cap" id="ncap">个新词待学 · U21</div>
+      </div>
+      <button class="go soft" id="nbtn">学习单词</button>
+    </div>
+    <div class="ndone" id="ndone">✓ U21 的 20 个词已学完 · 已进复习队列</div>
+
+    <div class="sec"><b>易错词</b><span>3 个</span></div>
+
+    <div class="wtile">
+      <div class="wt">
+        <div class="en">consequence<i>/ˈkɑːnsɪkwens/</i></div>
+        <div class="zh">后果；结果</div>
+      </div>
+      <span class="badge">错 2</span>
+      <span class="spk">🔊</span>
+    </div>
+    <div class="wtile">
+      <div class="wt">
+        <div class="en">maintain<i>/meɪnˈteɪn/</i></div>
+        <div class="zh">维持；保持</div>
+      </div>
+      <span class="badge">错 1</span>
+      <span class="spk">🔊</span>
+    </div>
+    <div class="wtile">
+      <div class="wt">
+        <div class="en">evaluate<i>/ɪˈvæljueɪt/</i></div>
+        <div class="zh">评估；评价</div>
+      </div>
+      <span class="badge">错 1</span>
+      <span class="spk">🔊</span>
+    </div>
+
+    <div class="sec"><b>排队中</b><span>12 个</span></div>
+    <div class="wtile">
+      <div class="wt">
+        <div class="en">benefit<i>/ˈbenɪfɪt/</i></div>
+        <div class="zh">益处；好处</div>
+      </div>
+      <span class="spk">🔊</span>
+    </div>
+    <div class="wtile">
+      <div class="wt">
+        <div class="en">approach<i>/əˈproʊtʃ/</i></div>
+        <div class="zh">方法；接近</div>
+      </div>
+      <span class="spk">🔊</span>
+    </div>
+  </div>
+
+  <div class="navbar">
+    <div><em>🔥</em>学习</div>
+    <div class="on"><em>↻</em>复习</div>
+    <div><em>🔍</em>词典</div>
+    <div><em>👤</em>我的</div>
+  </div>
+</div>
+
+<!-- ==================== 手机 B：学习页（一页一个词） ==================== -->
+<div class="phone" id="p-word">
+  <div class="sb"><span>9:41</span><span class="sb-r">●●● ▮</span></div>
+
+  <div class="lbar">
+    <button class="x">×</button>
+    <div class="ttl"><b>学习新词</b><small>U21 · B1 进阶</small></div>
+    <button class="skip" id="wskip">跳过</button>
+  </div>
+
+  <div class="lmeta"><span>第 <b id="wno">3</b> / 20 个</span><span>还剩 <b id="wleft">17</b> 个</span></div>
+  <div class="lbar2"><i id="wfill" style="width:15%"></i></div>
+
+  <div class="wcard" id="wcard">
+    <div class="wtop">B1 · 进阶</div>
+    <div class="wbig" id="wen">emphasize</div>
+    <div class="wph" id="wph">/ˈemfəsaɪz/</div>
+    <button class="wspk" id="wspk">🔊</button>
+    <div class="wdiv"></div>
+    <div class="wzh" id="wzh">强调；着重</div>
+    <div class="wde" id="wde">特别指出某一点，让它更受注意</div>
+    <div class="whint">点一下再听一遍</div>
+  </div>
+
+  <div class="wdone" id="wdone">
+    <div class="okring">✓</div>
+    <div class="dt">20 个新词学完了</div>
+    <div class="dd">已排进明天的复习<br>继续去配对巩固，位置会打乱</div>
+    <div class="dbtns">
+      <button class="cta" id="gopair">继续</button>
+    </div>
+  </div>
+
+  <div class="lfoot" id="wfoot">
+    <button class="cta" id="wnext">继续 →</button>
+  </div>
+</div>
+
+<!-- ==================== 手机 C：关卡认词（20 词一屏，未改） ==================== -->
+<div class="phone" id="p-learn">
+  <div class="sb"><span>9:41</span><span class="sb-r">●●● ▮</span></div>
+
+  <div class="lbar">
+    <button class="x">×</button>
+    <div class="ttl"><b>认词 · U21</b><small>B1 进阶 · 学习关</small></div>
+    <button class="skip">跳过</button>
+  </div>
+
+  <div class="lmeta"><span>20 个新词 · 上下滑动</span><span>点一行听发音</span></div>
+
+  <div class="lscroll" id="lscroll">
+    <div class="wlist" id="wlist"></div>
+
+    <div class="lfoot">
+      <button class="cta">开始关卡 →</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const WORDS = [
+  ['allocate',    '/ˈæləkeɪt/',      '分配；分派',     '把资源、任务分给不同的人或用途'],
+  ['constraint',  '/kənˈstreɪnt/',   '限制；约束',     '让人不能随意行动的条件'],
+  ['emphasize',   '/ˈemfəsaɪz/',     '强调；着重',     '特别指出某一点，让它更受注意'],
+  ['consequence', '/ˈkɑːnsɪkwens/',  '后果；结果',     '某个行为带来的结果，多指不好的'],
+  ['approach',    '/əˈproʊtʃ/',      '方法；接近',     '处理问题的途径；靠近'],
+  ['benefit',     '/ˈbenɪfɪt/',      '益处；好处',     '带来好处的条件或结果'],
+  ['participate', '/pɑːrˈtɪsɪpeɪt/', '参与；参加',     '加入某项活动并投入其中'],
+  ['require',     '/rɪˈkwaɪər/',     '需要；要求',     '某事成立所必需的条件'],
+  ['maintain',    '/meɪnˈteɪn/',     '维持；保持',     '让某种状态继续不变'],
+  ['reduce',      '/rɪˈduːs/',       '减少；降低',     '让数量或程度变小'],
+  ['assume',      '/əˈsuːm/',        '假定；认为',     '在没有证据时先当作真的'],
+  ['achieve',     '/əˈtʃiːv/',       '实现；达到',     '经过努力把目标变成现实'],
+  ['distribute',  '/dɪˈstrɪbjuːt/',  '分发；分布',     '把东西分给各处或各人'],
+  ['evaluate',    '/ɪˈvæljueɪt/',    '评估；评价',     '判断好坏、价值或水平'],
+  ['significant', '/sɪɡˈnɪfɪkənt/',  '重要的；显著的', '数量或影响大到值得注意'],
+  ['environment', '/ɪnˈvaɪrənmənt/', '环境',           '周围的自然与社会条件'],
+  ['evidence',    '/ˈevɪdəns/',      '证据',           '能证明某事的依据'],
+  ['influence',   '/ˈɪnfluəns/',     '影响',           '对人或事产生的作用'],
+  ['priority',    '/praɪˈɔːrəti/',   '优先；优先事项', '该先处理的事'],
+  ['strategy',    '/ˈstrætədʒi/',    '策略',           '为达成目标定的整体做法']
+];
+
+/* ---------- 学习页：一页一个词 ---------- */
+let wi = 2;
+
+function renderWord() {
+  if (wi >= WORDS.length) { showDone(); return; }
+  const w = WORDS[wi];
+  document.getElementById('wen').textContent = w[0];
+  document.getElementById('wph').textContent = w[1];
+  document.getElementById('wzh').textContent = w[2];
+  document.getElementById('wde').textContent = w[3];
+  document.getElementById('wno').textContent = wi + 1;
+  document.getElementById('wleft').textContent = WORDS.length - wi - 1;
+  document.getElementById('wfill').style.width =
+    ((wi + 1) / WORDS.length * 100) + '%';
+  document.getElementById('wnext').textContent =
+    wi === WORDS.length - 1 ? '学完这 20 个' : '继续 →';
+}
+
+function showDone() {
+  document.getElementById('wcard').style.display = 'none';
+  document.getElementById('wfoot').style.display = 'none';
+  document.getElementById('wdone').classList.add('on');
+  document.getElementById('wno').textContent = WORDS.length;
+  document.getElementById('wleft').textContent = '0';
+  document.getElementById('wfill').style.width = '100%';
+  document.getElementById('wskip').style.visibility = 'hidden';
+}
+
+function resetWord() {
+  wi = 2;
+  document.getElementById('wdone').classList.remove('on');
+  document.getElementById('wcard').style.display = 'flex';
+  document.getElementById('wfoot').style.display = 'block';
+  document.getElementById('wskip').style.visibility = 'visible';
+  renderWord();
+}
+
+document.getElementById('wnext').addEventListener('click', () => { wi++; renderWord(); });
+document.getElementById('wskip').addEventListener('click', () => { wi++; renderWord(); });
+document.getElementById('wcard').addEventListener('click', () => {
+  const b = document.getElementById('wspk');
+  b.classList.remove('hit');
+  void b.offsetWidth;
+  b.classList.add('hit');
+});
+
+/* ---------- 关卡认词：20 词一屏 ---------- */
+const heard = new Set([0, 1, 2, 3, 4, 5]);
+
+function renderWords() {
+  const box = document.getElementById('wlist');
+  box.innerHTML = WORDS.map((w, i) => `
+    <div class="wrow${heard.has(i) ? ' heard' : ''}" data-i="${i}">
+      <span class="ix">${String(i + 1).padStart(2, '0')}</span>
+      <span class="w">${w[0]}</span>
+      <span class="ph">${w[1]}</span>
+      <span class="zh">${w[2]}</span>
+      <span class="ck">✓</span>
+    </div>`).join('');
+
+  box.querySelectorAll('.wrow').forEach(row => {
+    row.addEventListener('click', () => {
+      const i = +row.dataset.i;
+      if (heard.has(i)) { heard.delete(i); row.classList.remove('heard'); }
+      else { heard.add(i); row.classList.add('heard'); }
+    });
+  });
+}
+
+/* ---------- 复习页两态 ---------- */
+function setReview(k) {
+  const done = k === 1;
+  document.getElementById('nnum').textContent = '20';
+  document.getElementById('ncap').textContent = done ? '个新词待学 · U22' : '个新词待学 · U21';
+  document.getElementById('nbtn').textContent = '学习单词';
+  document.getElementById('ndone').classList.toggle('on', done);
+}
+
+document.querySelectorAll('.panel .btns button').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('.panel .btns button').forEach(x => x.classList.remove('on'));
+    b.classList.add('on');
+    if (b.dataset.rv !== undefined) setReview(+b.dataset.rv);
+    else showDone();
+  });
+});
+
+renderWords();
+renderWord();
+setReview(0);
+
+const q = new URLSearchParams(location.search);
+if (q.get('rv') === '1') setReview(1);
+if (q.get('done') === '1') showDone();
+if (q.get('end') === '1') {
+  const s = document.getElementById('lscroll');
+  s.scrollTop = s.scrollHeight;
+}
+</script>
+</body>
+</html>

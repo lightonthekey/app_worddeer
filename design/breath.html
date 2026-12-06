@@ -1,0 +1,1039 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>当前关 · 呼吸（灰外圈 / 同尺寸 / 内圈换字）</title>
+<script src="wb-theme.js"></script>
+<style>
+:root{
+  --card:#FFFFFF;
+  --amber:#E0A020; --amber-50:#FDF3E6; --amber-ink:#8A5B00;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  background:var(--edge);color:var(--ink);
+  display:flex;align-items:flex-start;justify-content:center;gap:20px;
+  padding:10px 18px 14px;overflow-x:auto;
+}
+
+/* ================= 评审面板 ================= */
+.panel{
+  width:318px;flex:none;background:#fff;border:1px solid var(--line);border-radius:18px;
+  padding:15px 15px 13px;font-size:11.5px;line-height:1.6;
+  box-shadow:0 18px 40px -28px rgba(24,34,64,.5);
+}
+.panel h1{margin:0 0 1px;font-size:14px;font-weight:800;letter-spacing:-.2px}
+.panel .sub{color:var(--muted);font-size:10.5px;margin-bottom:7px}
+.panel h2{
+  margin:9px 0 3px;font-size:10px;font-weight:800;color:var(--muted);
+  letter-spacing:.7px;
+}
+.summary{
+  padding:7px 9px;border-radius:9px;background:var(--primary-50);
+  border:1px solid var(--line);font-size:10px;color:var(--primary-deep);
+  font-weight:700;line-height:1.5;
+}
+
+.grp{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4.5px 0}
+.grp .k{font-size:10.5px;color:var(--muted);font-weight:600;white-space:nowrap}
+.grp.col{display:block}
+.grp.col .seg{margin-top:4px}
+.seg{display:flex;gap:2px;background:var(--n1);padding:3px;border-radius:9px;flex:none}
+.seg.wide{width:100%}
+.seg.wide button{flex:1;padding:0 2px}
+.seg button{
+  border:0;background:none;border-radius:7px;height:23px;padding:0 7px;cursor:pointer;
+  font-family:inherit;font-size:10px;font-weight:800;color:var(--muted);white-space:nowrap;
+}
+.seg button.on{background:#fff;color:var(--primary);box-shadow:0 1px 3px rgba(24,34,64,.16)}
+
+.fx{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.fx button{
+  height:26px;border-radius:9px;cursor:pointer;font-family:inherit;
+  border:1px solid var(--line);background:none;color:var(--muted);
+  font-size:9.5px;font-weight:800;padding:0 2px;
+}
+.fx button.on{
+  background:var(--primary);border-color:var(--primary);color:#fff;
+  box-shadow:0 8px 16px -10px rgba(var(--pri-rgb),.9);
+}
+
+#curve{display:block;width:100%;height:56px;margin-top:1px}
+.legend{display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:9.5px;color:var(--muted);margin-top:1px}
+.legend b{width:11px;height:3px;border-radius:2px;background:var(--primary);display:inline-block}
+.legend b.b2{background:rgba(var(--pri-rgb),.32);margin-left:8px}
+
+.hint{
+  margin-top:8px;padding:7px 9px;border-radius:10px;background:var(--n1);
+  color:var(--muted);font-size:9.5px;line-height:1.6;
+}
+.hint b{color:var(--primary-deep)}
+
+/* ================= 手机 ================= */
+.phone{
+  position:relative;width:390px;height:844px;flex:none;background:var(--bg);
+  display:flex;flex-direction:column;overflow:hidden;border-radius:26px;
+  box-shadow:0 24px 60px -20px rgba(24,34,64,.45);
+}
+.sb{
+  height:26px;flex:none;display:flex;align-items:center;justify-content:space-between;
+  padding:0 22px;font-size:11px;font-weight:600;color:#333C50;
+}
+.sb-r{letter-spacing:2px;opacity:.55;font-size:9px}
+
+.bar{flex:none;height:46px;display:flex;align-items:center;justify-content:space-between;padding:0 18px}
+.lvbtn{
+  display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:#fff;
+  border-radius:999px;padding:5px 11px 5px 12px;font-family:inherit;cursor:pointer;
+}
+.lvbtn .id{font-size:13px;font-weight:900;letter-spacing:-.3px;color:var(--primary-deep)}
+.lvbtn .nm{font-size:10.5px;color:var(--muted);font-weight:600}
+.streak{font-size:11px;font-weight:800;color:var(--amber-ink);background:var(--amber-50);
+  border-radius:999px;padding:5px 10px}
+
+.scroll{flex:1;min-height:0;overflow:hidden;position:relative}
+.stage{position:relative;padding:0 12px}
+#wire{position:absolute;left:0;top:0;pointer-events:none}
+#nodes{position:absolute;left:0;top:0;right:0}
+
+/* ---------- 节点 ---------- */
+.node{
+  display:grid;place-items:center;border-radius:50%;background:#fff;
+  border:2px solid var(--n2);color:var(--n3);font-weight:800;
+  box-shadow:0 3px 0 var(--n1),0 8px 16px -12px rgba(24,34,64,.6);
+}
+.stage .node{position:absolute}
+.node.done{
+  background:linear-gradient(150deg,var(--hero-a),var(--hero-b));
+  border-color:transparent;color:#fff;box-shadow:0 4px 0 var(--cur-edge);
+}
+/* 当前关：和已完成关同一套配色，只是外面多了呼吸圈 */
+.node.cur{
+  background:linear-gradient(150deg,var(--hero-a),var(--hero-b));
+  border-color:transparent;color:#fff;z-index:3;
+}
+.node .num{font-size:14px;font-weight:800}
+.node.done .num{font-size:18px}
+
+/* 外圈：半径 / 颜色 / 粗细都由 JS 给 */
+.halo{
+  position:absolute;inset:0;width:100%;height:100%;overflow:visible;
+  pointer-events:none;
+}
+.halo circle{fill:none}
+
+.glyph{position:relative;z-index:2;display:grid;place-items:center;perspective:240px}
+.gl{
+  display:inline-block;font-size:13.5px;font-weight:800;line-height:1;white-space:nowrap;
+  letter-spacing:.1px;font-variant-numeric:tabular-nums;
+  will-change:transform,opacity,filter;backface-visibility:hidden;
+}
+.gl.typing::after{
+  content:"";display:inline-block;width:1.5px;height:.86em;background:currentColor;
+  margin-left:2px;vertical-align:-.05em;animation:caret .7s steps(2) infinite;
+}
+@keyframes caret{0%,49%{opacity:1}50%,100%{opacity:0}}
+
+.bubble{
+  position:absolute;transform:translate(-50%,-50%);white-space:nowrap;z-index:4;
+  background:var(--hero-b);color:#fff;font-size:11.5px;font-weight:800;
+  padding:7px 13px;border-radius:999px;
+  box-shadow:0 8px 20px -12px rgba(var(--deep-rgb),.55);
+}
+/* 旗子挪到气泡上：贴着圆环会破坏同心观感 */
+.bubble .flag{
+  display:inline-block;margin-right:5px;font-size:12px;vertical-align:-1px;
+  transform-origin:0 100%;animation:wave 2.8s ease-in-out infinite;
+}
+@keyframes wave{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(9deg)}}
+
+/* ---------- 底部导航 ---------- */
+.bnav{
+  flex:none;height:62px;background:#fff;border-top:1px solid var(--line);
+  display:flex;align-items:center;padding:0 6px 4px;
+}
+.bnav i{
+  flex:1;display:grid;place-items:center;gap:2px;font-style:normal;
+  font-size:10px;color:var(--muted);font-weight:600;
+}
+.bnav i.on{color:var(--primary)}
+.bnav .ico{font-size:17px;line-height:1;filter:grayscale(1);opacity:.5}
+.bnav i.on .ico{filter:none;opacity:1}
+
+/* ================= 右侧：速览 ================= */
+.strip{width:276px;flex:none}
+.strip-head{font-size:11px;font-weight:800}
+.strip-head small{display:block;font-size:10px;color:var(--muted);font-weight:500;margin-top:2px}
+.tabs{display:flex;gap:4px;background:var(--n1);padding:3px;border-radius:10px;margin-top:9px}
+.tabs button{
+  flex:1;height:26px;border:0;border-radius:8px;background:none;cursor:pointer;
+  font-family:inherit;font-size:10.5px;font-weight:800;color:var(--muted);
+}
+.tabs button.on{background:#fff;color:var(--primary-deep);box-shadow:0 1px 3px rgba(24,34,64,.14)}
+
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:9px}
+.cell{
+  position:relative;
+  border:1px solid var(--line);background:#fff;border-radius:14px;
+  padding:18px 5px 9px;display:flex;flex-direction:column;align-items:center;gap:13px;
+  cursor:pointer;font-family:inherit;
+  box-shadow:0 12px 26px -24px rgba(24,34,64,.6);
+  transition:border-color .15s,box-shadow .15s,transform .12s;
+}
+.cell:hover{transform:translateY(-1px)}
+.cell.on{border-color:var(--primary);box-shadow:0 0 0 3px rgba(var(--pri-rgb),.12)}
+.cell b{font-size:10px;font-weight:800;color:var(--n3);letter-spacing:.1px;line-height:1.2}
+.cell.on b{color:var(--primary-deep)}
+.cell i{font-style:normal;font-size:9px;color:var(--muted);margin-top:-3px}
+.cell .kk{
+  position:absolute;left:7px;top:5px;font-size:9px;font-weight:900;color:var(--muted);
+}
+.mini{position:relative;width:56px;height:56px}
+.mini .gl{font-size:11px}
+</style>
+</head>
+<body>
+
+<!-- ================= 面板 ================= -->
+<aside class="panel">
+  <h1>当前关 · 呼吸</h1>
+  <div class="sub">同尺寸 · 外圈灰 · 内圈已完成色 · 内圈换字</div>
+  <div class="summary" id="summary">—</div>
+
+  <h2>1 · 外圈颜色</h2>
+  <div class="grp"><span class="k">灰阶</span>
+    <div class="seg" data-k="ringColor">
+      <button data-v="hair">极浅</button>
+      <button data-v="faint">很浅</button>
+      <button data-v="light" class="on">浅灰</button>
+      <button data-v="mid">中灰</button>
+      <button data-v="deep">深灰</button>
+    </div>
+  </div>
+
+  <h2>2 · 虚线</h2>
+  <div class="grp"><span class="k">形态</span>
+    <div class="seg" data-k="mode">
+      <button data-v="solid">实线</button>
+      <button data-v="3">3 段</button>
+      <button data-v="4">4 段</button>
+      <button data-v="5" class="on">5 段</button>
+    </div>
+  </div>
+  <div class="grp"><span class="k">线宽</span>
+    <div class="seg" data-k="ringWidth">
+      <button data-v="2">2px</button>
+      <button data-v="3">3px</button>
+      <button data-v="4">4px</button>
+      <button data-v="5" class="on">5px</button>
+    </div>
+  </div>
+  <div class="grp"><span class="k">缝宽</span>
+    <div class="seg" data-k="gapRange">
+      <button data-v="tight">窄</button>
+      <button data-v="mid">中</button>
+      <button data-v="wide" class="on">宽</button>
+    </div>
+  </div>
+  <div class="grp col"><span class="k">虚线怎么动</span>
+    <div class="seg wide" data-k="dashMode">
+      <button data-v="open">缝开合</button>
+      <button data-v="keep" class="on">段长固定</button>
+      <button data-v="zoom">整环扩缩 · 不转</button>
+    </div>
+  </div>
+  <div class="grp col"><span class="k">呼吸靠什么变</span>
+    <div class="seg wide" data-k="breathe">
+      <button data-v="size" class="on">大小 + 缝隙</button>
+      <button data-v="gap">只开合缝隙</button>
+    </div>
+  </div>
+
+  <h2>3 · 圆环范围</h2>
+  <div class="grp"><span class="k">小圈（收回）</span>
+    <div class="seg" data-k="sMin">
+      <button data-v="1.05">贴边</button>
+      <button data-v="1.14" class="on">留 4px</button>
+      <button data-v="1.2">留 6px</button>
+    </div>
+  </div>
+  <div class="grp"><span class="k">大圈（张满）</span>
+    <div class="seg" data-k="amp">
+      <button data-v="1.42">1.42×</button>
+      <button data-v="1.55" class="on">1.55×</button>
+      <button data-v="1.7">1.70×</button>
+    </div>
+  </div>
+
+  <h2>4 · 张满时</h2>
+  <div class="grp"><span class="k">透明度</span>
+    <div class="seg" data-k="fade">
+      <button data-v="1">不变淡</button>
+      <button data-v="0.55" class="on">略淡</button>
+      <button data-v="0.25">明显淡</button>
+    </div>
+  </div>
+
+  <h2>5 · 节奏</h2>
+  <div class="grp"><span class="k">一次呼吸</span>
+    <div class="seg" data-k="period">
+      <button data-v="2.4">2.4s</button>
+      <button data-v="3.2" class="on">3.2s</button>
+      <button data-v="4.2">4.2s</button>
+    </div>
+  </div>
+  <div class="grp"><span class="k">快慢比</span>
+    <div class="seg" data-k="ratio">
+      <button data-v="1.8">1.8×</button>
+      <button data-v="2.6" class="on">2.6×</button>
+      <button data-v="3.6">3.6×</button>
+    </div>
+  </div>
+  <div class="grp"><span class="k">顶点停顿</span>
+    <div class="seg" data-k="hold">
+      <button data-v="0">无</button>
+      <button data-v="0.18" class="on">0.18s</button>
+      <button data-v="0.35">0.35s</button>
+    </div>
+  </div>
+
+  <h2>6 · 内圈文字效果</h2>
+  <div class="fx" id="fxGrid">
+    <button data-k="effect" data-v="cycle" class="on">轮换 4 种</button>
+    <button data-k="effect" data-v="fade">淡入淡出</button>
+    <button data-k="effect" data-v="slide">上滑换字</button>
+    <button data-k="effect" data-v="type">打字机</button>
+    <button data-k="effect" data-v="flip">翻牌</button>
+    <button data-k="effect" data-v="blur">模糊溶解</button>
+    <button data-k="effect" data-v="scramble">字符滚动</button>
+    <button data-k="effect" data-v="pulse">对照 · 只明暗</button>
+  </div>
+
+  <h2>呼吸曲线</h2>
+  <canvas id="curve"></canvas>
+  <div class="legend" id="legend"><b></b>小圈 · 陡 → 快<b class="b2"></b>大圈 · 平 → 慢</div>
+
+  <div class="hint">
+    当前：<b>5 段虚线 · 段长固定</b>。每段长度不变，圈涨大时多出来的周长全变成缝，
+    段位钉死在 3/6/9/12 点，<b>不会转</b>。<br>
+    内圈已去掉向下的实心影，与外圈严格同心。
+  </div>
+</aside>
+
+<!-- ================= 手机 ================= -->
+<div class="phone">
+  <div class="sb"><span>9:41</span><span class="sb-r">5G ▮▮▮</span></div>
+
+  <header class="bar">
+    <button class="lvbtn">
+      <span class="id">A1</span><span class="nm">入门</span>
+    </button>
+    <span class="streak">🔥 7 天</span>
+  </header>
+
+  <main class="scroll">
+    <div class="stage" id="stage">
+      <svg id="wire" width="390"></svg>
+      <div id="nodes"></div>
+    </div>
+  </main>
+
+  <nav class="bnav">
+    <i class="on"><span class="ico">🔥</span>学习</i>
+    <i><span class="ico">↻</span>复习</i>
+    <i><span class="ico">🔍</span>词典</i>
+    <i><span class="ico">👤</span>我的</i>
+  </nav>
+</div>
+
+<!-- ================= 速览 ================= -->
+<aside class="strip">
+  <div class="strip-head">速览
+    <small>点一下切到手机大图</small>
+  </div>
+  <div class="tabs" id="tabs">
+    <button class="on" data-tab="style">外圈样式</button>
+    <button data-tab="text">换字效果</button>
+  </div>
+  <div class="grid" id="grid"></div>
+</aside>
+
+<script>
+/* ============================================================
+ * 1. 参数
+ * ==========================================================*/
+const TOKENS = ['U21', '20 词', '7/20'];
+
+const state = {
+  // 外圈
+  ringColor: 'light',
+  ringWidth: 5,
+  ringStyle: 'dash',   // solid | dash
+  seg: 5,              // 虚线分几段
+  gapRange: 'wide',    // 缝隙开合幅度
+  dashMode: 'keep',    // open=缝开合 | keep=段长固定 | zoom=整环扩缩（不转）
+  breathe: 'size',     // size=大小+缝隙；gap=只开合缝隙
+  sMin: 1.14,          // 留 4px
+  amp: 1.55,
+  fade: 0.55,
+  shadow: 'none',
+  // 节奏
+  period: 3.2,
+  ratio: 2.6,
+  hold: 0.18,
+  // 文字
+  effect: 'cycle',
+  swapEvery: 1,
+  slow: false,
+};
+
+/* 外圈颜色：都从主题里算，换主题不会串色 */
+const RC = {};
+function resolveColors() {
+  const cs = getComputedStyle(document.documentElement);
+  const bg = cs.getPropertyValue('--bg').trim() || '#F7F9FF';
+  const ink = cs.getPropertyValue('--ink').trim() || '#1C2231';
+  RC.hair = WB.mix(bg, ink, .05);    // 极浅：几乎只是描了个轮廓
+  RC.faint = WB.mix(bg, ink, .10);   // 很浅
+  RC.light = WB.mix(bg, ink, .18);   // 浅灰，接近未完成关边框
+  RC.mid = WB.mix(bg, ink, .34);
+  RC.deep = WB.mix(bg, ink, .55);
+  RC.pri = cs.getPropertyValue('--primary').trim() || '#4B6FF0';
+}
+
+/* 虚线缝隙占比：小圈 → 大圈 两端各给一组 */
+const GAPS = {
+  tight: [.10, .30],
+  mid: [.15, .38],
+  wide: [.22, .50],
+};
+
+/* 内圈投影：向下偏移的实心影会把圆心"推"低，看着就和外圈不同心 */
+const SHADOWS = {
+  none: '0 8px 18px -12px rgba(var(--deep-rgb),.38)',
+  soft: '0 2px 0 var(--cur-edge), 0 10px 20px -12px rgba(var(--deep-rgb),.40)',
+  solid: '0 4px 0 var(--cur-edge), 0 12px 26px -10px rgba(var(--deep-rgb),.44)',
+};
+
+/* ============================================================
+ * 2. 速度 → 半径 查表
+ * ==========================================================*/
+let LUT = null;
+
+function buildLUT() {
+  const N = 200;
+  const ratio = Math.max(1.08, state.ratio);
+  const v = u => 1 - (1 - 1 / ratio) * Math.pow(u, 1.25);
+  const ts = [0];
+  let t = 0;
+  for (let i = 1; i <= N; i++) {
+    t += (1 / N) / v((i - 0.5) / N);
+    ts.push(t);
+  }
+  LUT = { ts, N, total: t };
+}
+
+function uOf(frac) {
+  const target = Math.max(0, Math.min(1, frac)) * LUT.total;
+  let lo = 0, hi = LUT.N;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (LUT.ts[mid] < target) lo = mid; else hi = mid;
+  }
+  const span = LUT.ts[hi] - LUT.ts[lo] || 1;
+  return (lo + (target - LUT.ts[lo]) / span) / LUT.N;
+}
+
+/* ============================================================
+ * 3. 文字切换效果
+ * ==========================================================*/
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const easeOut = p => 1 - Math.pow(1 - p, 3);
+const easeIn = p => p * p;
+
+function play(el, fn, dur, alive, ease) {
+  return new Promise(res => {
+    const t0 = performance.now();
+    function step(now) {
+      if (alive && !alive()) { res(false); return; }
+      const p = Math.min(1, (now - t0) / dur);
+      fn(el, (ease || easeOut)(p), p);
+      if (p < 1) requestAnimationFrame(step);
+      else res(true);
+    }
+    requestAnimationFrame(step);
+  });
+}
+
+function clearFx(el) {
+  el.style.opacity = '';
+  el.style.transform = '';
+  el.style.filter = '';
+}
+
+const SPECS = {
+  fade: {
+    out: (el, k) => { el.style.opacity = 1 - k; },
+    inn: (el, k) => { el.style.opacity = k; },
+  },
+  slide: {
+    out: (el, k) => { el.style.opacity = 1 - k; el.style.transform = `translateY(${-12 * k}px)`; },
+    inn: (el, k) => { el.style.opacity = k; el.style.transform = `translateY(${12 * (1 - k)}px)`; },
+  },
+  flip: {
+    out: (el, k) => { el.style.opacity = 1 - k; el.style.transform = `rotateX(${-90 * k}deg)`; },
+    inn: (el, k) => { el.style.opacity = k; el.style.transform = `rotateX(${90 * (1 - k)}deg)`; },
+  },
+  blur: {
+    out: (el, k) => { el.style.opacity = 1 - .85 * k; el.style.filter = `blur(${5 * k}px)`; },
+    inn: (el, k) => { el.style.opacity = .15 + .85 * k; el.style.filter = `blur(${5 * (1 - k)}px)`; },
+  },
+};
+
+function runSwap(el, text, effect, pool, alive) {
+  if (effect === 'type') return typeSwap(el, text, alive);
+  if (effect === 'scramble') return scrambleSwap(el, text, pool, alive);
+
+  const spec = SPECS[effect] || SPECS.fade;
+
+  return (async () => {
+    await play(el, spec.out, 150, alive, easeIn);
+    if (alive && !alive()) return;
+    el.textContent = text;
+    await play(el, spec.inn, 215, alive, easeOut);
+    if (!alive || alive()) clearFx(el);
+  })();
+}
+
+async function typeSwap(el, text, alive) {
+  const cur = el.textContent;
+  const box = el.closest('.glyph');
+  if (box) box.classList.add('typing');
+  try {
+    for (let i = cur.length; i >= 0; i--) {
+      if (alive && !alive()) return;
+      el.textContent = cur.slice(0, i);
+      await wait(24);
+    }
+    await wait(55);
+    for (let i = 1; i <= text.length; i++) {
+      if (alive && !alive()) return;
+      el.textContent = text.slice(0, i);
+      await wait(38);
+    }
+  } finally {
+    if (box) box.classList.remove('typing');
+  }
+}
+
+function scrambleSwap(el, text, pool, alive) {
+  const DUR = 290;
+  const t0 = performance.now();
+  return new Promise(res => {
+    function step() {
+      if (alive && !alive()) { res(); return; }
+      const p = (performance.now() - t0) / DUR;
+      if (p >= 1) { el.textContent = text; res(); return; }
+      let out = '';
+      for (let i = 0; i < text.length; i++) {
+        const settle = (i / text.length) * .72;
+        out += p < settle ? text[i] : pool[(Math.random() * pool.length) | 0];
+      }
+      el.textContent = out;
+      requestAnimationFrame(step);
+    }
+    step();
+  });
+}
+
+/* ============================================================
+ * 4. 一个呼吸节点
+ * ==========================================================*/
+const POOL = [...new Set(TOKENS.join('').split(''))];
+
+/// 「轮换」模式按这个顺序依次换字，一轮 4 种
+const CYCLE = ['fade', 'slide', 'type', 'flip'];
+
+class BreathNode {
+  /** cfg 为空 = 跟随面板；否则用固定配置（速览小图） */
+  constructor(root, opts = {}) {
+    this.root = root;
+    this.halo = root.querySelector('.halo circle');
+    this.gl = root.querySelector('.gl');
+    this.fixedCfg = opts.cfg || null;
+    this.fixedFx = opts.effect || null;
+    this.phase = opts.phase || 0;
+    this.count = 0;
+    this.idx = 0;
+    this.effIdx = 0;
+    this.gen = 0;
+    this.busy = false;
+    this.pending = null;
+    this.lastQ = null;
+    this.applyStyle();
+  }
+
+  get cfg() { return this.fixedCfg || state; }
+  get fx() { return this.fixedFx || state.effect; }
+
+  applyStyle() {
+    const c = this.cfg;
+    const col = RC[c.ringColor] || RC.mid;
+    // viewBox 是 100×100，描边宽度要按实际尺寸换算，否则 4px 会被缩成 2.24px
+    const scale = (this.root.offsetWidth || 56) / 100;
+    this.halo.style.stroke = col;
+    this.halo.style.strokeWidth = (c.ringWidth / scale).toFixed(2) + 'px';
+    this.halo.style.strokeLinecap = c.ringStyle === 'dash' ? 'round' : 'butt';
+    if (c.ringStyle !== 'dash') {
+      this.halo.removeAttribute('stroke-dasharray');
+      this.halo.removeAttribute('stroke-dashoffset');
+    }
+    this.root.style.boxShadow = SHADOWS[c.shadow] || SHADOWS.none;
+  }
+
+  /** s = 半径倍数，u = 呼吸进度 0..1 */
+  setRing(s, u) {
+    const c = this.cfg;
+    const r = 50 * s;
+    this.halo.setAttribute('r', r.toFixed(2));
+    this.halo.style.opacity = (1 - (1 - c.fade) * u).toFixed(3);
+
+    if (c.ringStyle !== 'dash') return;
+
+    // 段数固定，只让缝/半径变化。offset 取「负的半个缝」，
+    // 每段中心才会停在固定角度；写成正号会让段随呼吸慢慢打转。
+    const C = 2 * Math.PI * r;
+    const n = Math.max(2, c.seg);
+    const G = GAPS[c.gapRange] || GAPS.mid;
+    const unit = C / n;
+    const mode = c.dashMode || 'open';
+
+    let dash;
+    if (mode === 'zoom') {
+      // 比例锁死：整环等比放大缩小，段和缝都不变形，绝对不转
+      dash = unit * (1 - (G[0] + G[1]) / 2);
+    } else if (mode === 'keep') {
+      // 段长钉在「小圈」时的长度，多出来的周长全给缝
+      const Lmin = (2 * Math.PI * 50 * c.sMin) / n * (1 - G[0]);
+      dash = Math.min(Lmin, unit * .9);
+    } else {
+      // 缝随呼吸开合
+      dash = unit * (1 - (G[0] + (G[1] - G[0]) * u));
+    }
+
+    const gap = unit - dash;
+    this.halo.setAttribute('stroke-dasharray', dash.toFixed(2) + ' ' + gap.toFixed(2));
+    // offset 取半个段长：段中心永远落在 3/6/9/12 点，与缝宽完全无关，绝不打转
+    this.halo.setAttribute('stroke-dashoffset', (dash / 2).toFixed(2));
+  }
+
+  tick(e) {
+    const c = this.cfg;
+    const P = c.period * (c.slow ? 2 : 1);
+    const half = P / 2;
+    const move = Math.max(0.05, half - c.hold);
+
+    const q = ((((e / P) + this.phase) % 1) + 1) % 1 * P;
+
+    let u;
+    if (q < half) u = uOf(Math.min(q, move) / move);
+    else u = uOf(1 - Math.min(q - half, move) / move);
+
+    // 只开合缝隙时半径钉在中间值，靠缝的宽窄表达呼吸
+    const s = c.breathe === 'gap'
+      ? (c.sMin + c.amp) / 2
+      : c.sMin + (c.amp - c.sMin) * u;
+
+    this.setRing(s, u);
+
+    if (this.fx === 'pulse') {
+      this.gl.style.opacity = (0.62 + 0.38 * u).toFixed(3);
+    }
+
+    if (this.lastQ !== null && this.lastQ < move && q >= move) this.onPeak();
+    this.lastQ = q;
+  }
+
+  onPeak() {
+    if (this.fx === 'pulse') return;
+    this.count++;
+    if (this.count % state.swapEvery !== 0) return;
+    this.idx = (this.idx + 1) % TOKENS.length;
+    this.swapTo(TOKENS[this.idx]);
+  }
+
+  async swapTo(text) {
+    if (this.busy) { this.pending = text; return; }
+    this.busy = true;
+    const gen = this.gen;
+    const alive = () => gen === this.gen;
+    try {
+      const eff = this.fx === 'cycle'
+        ? CYCLE[this.effIdx++ % CYCLE.length]
+        : this.fx;
+      await runSwap(this.gl, text, eff, POOL, alive);
+    } finally {
+      if (gen === this.gen) this.busy = false;
+    }
+    if (gen === this.gen && this.pending != null) {
+      const p = this.pending;
+      this.pending = null;
+      this.swapTo(p);
+    }
+  }
+
+  reset() {
+    this.gen++;
+    const box = this.gl.closest('.glyph');
+    if (box) box.classList.remove('typing');
+    this.gl.textContent = TOKENS[0];
+    clearFx(this.gl);
+    this.idx = 0;
+    this.count = 0;
+    this.effIdx = 0;
+    this.busy = false;
+    this.pending = null;
+  }
+}
+
+/* ============================================================
+ * 5. 关卡路径
+ * ==========================================================*/
+const UNITS = ['U19', 'U20', 'U21', 'U22', 'U23', 'U24'];
+const PASSED = 2, CUR = 2;
+const GAP = 92, AMPX = 68, SIZE = 56, TOP = 84;
+const CX = 195;
+const px = i => CX + Math.sin(2 * Math.PI * i / 5) * AMPX;
+const cy = i => TOP + i * GAP;
+const H = TOP + (UNITS.length - 1) * GAP + 128;
+
+const stage = document.getElementById('stage');
+stage.style.height = H + 'px';
+
+const wire = document.getElementById('wire');
+wire.setAttribute('height', H);
+
+function segPath(i, j) {
+  const x0 = px(i), y0 = cy(i), x1 = px(j), y1 = cy(j), d = (y1 - y0) * .42;
+  return `M ${x0} ${y0} C ${x0} ${y0 + d}, ${x1} ${y1 - d}, ${x1} ${y1}`;
+}
+let dDone = '', dRest = '';
+for (let i = 0; i < UNITS.length - 1; i++) {
+  if (i < CUR) dDone += segPath(i, i + 1) + ' ';
+  else dRest += segPath(i, i + 1) + ' ';
+}
+wire.innerHTML = `
+  <path d="${dRest}" fill="none" style="stroke:var(--dash)" stroke-width="7"
+        stroke-linecap="round" stroke-dasharray="0.1 14"/>
+  <path d="${dDone}" fill="none" style="stroke:var(--primary)" opacity=".82"
+        stroke-width="7" stroke-linecap="round"/>`;
+
+const nodesEl = document.getElementById('nodes');
+let html = '';
+UNITS.forEach((u, i) => {
+  const done = i < PASSED, cur = i === CUR;
+  const cls = ['node', done ? 'done' : '', cur ? 'cur' : ''].join(' ').trim();
+  html += `<div class="${cls}" data-i="${i}"
+    style="left:${px(i) - SIZE / 2}px;top:${cy(i) - SIZE / 2}px;width:${SIZE}px;height:${SIZE}px">
+    ${cur ? `<svg class="halo" viewBox="0 0 100 100" aria-hidden="true">
+      <circle cx="50" cy="50" r="56"/></svg>
+      <span class="glyph"><span class="gl">${TOKENS[0]}</span></span>` : `<span class="num">${done ? '✓' : i + 1}</span>`}
+  </div>`;
+});
+nodesEl.innerHTML = html;
+
+/* 「继续」贴在当前关侧面：让开外圈张满的半径，先量宽度再决定左右 */
+const bubbleEl = document.createElement('div');
+bubbleEl.className = 'bubble';
+bubbleEl.innerHTML = '<span class="flag">🚩</span>继续';
+bubbleEl.style.top = cy(CUR) + 'px';
+nodesEl.appendChild(bubbleEl);
+
+function placeBubble() {
+  const w = bubbleEl.offsetWidth;
+  const x = px(CUR);
+  // 只开合缝隙时半径钉在中间值，气泡按实际最大半径让位
+  const maxS = state.breathe === 'gap' ? (state.sMin + state.amp) / 2 : state.amp;
+  const gap = (SIZE * maxS - SIZE) / 2 + 5;
+  const rightRoom = 390 - 14 - (x + SIZE / 2 + gap);
+  const toRight = rightRoom >= w;
+  bubbleEl.style.left =
+    (toRight ? x + SIZE / 2 + gap + w / 2 : x - SIZE / 2 - gap - w / 2) + 'px';
+}
+placeBubble();
+
+/* ============================================================
+ * 6. 速览
+ * ==========================================================*/
+const PRESETS = [
+  { k: 'A', n: '极浅 · 4 段', s: '缝窄', ringColor: 'hair', ringWidth: 4, seg: 4, gapRange: 'tight', ringStyle: 'dash', dashMode: 'zoom' },
+  { k: 'B', n: '很浅 · 4 段', s: '缝中', ringColor: 'faint', ringWidth: 4, seg: 4, gapRange: 'mid', ringStyle: 'dash', dashMode: 'zoom' },
+  { k: 'C', n: '浅灰 · 4 段', s: '缝中', ringColor: 'light', ringWidth: 4, seg: 4, gapRange: 'mid', ringStyle: 'dash', dashMode: 'zoom' },
+  { k: 'D', n: '中灰 · 4 段', s: '缝中', ringColor: 'mid', ringWidth: 4, seg: 4, gapRange: 'mid', ringStyle: 'dash', dashMode: 'zoom' },
+  { k: 'E', n: '浅灰 · 4 段', s: '缝宽', ringColor: 'light', ringWidth: 4, seg: 4, gapRange: 'wide', ringStyle: 'dash', dashMode: 'zoom' },
+  { k: 'F', n: '浅灰 · 3 段', s: '缝中', ringColor: 'light', ringWidth: 4, seg: 3, gapRange: 'mid', ringStyle: 'dash', dashMode: 'zoom' },
+  { k: 'G', n: '浅灰 · 5 段', s: '缝中', ringColor: 'light', ringWidth: 4, seg: 5, gapRange: 'mid', ringStyle: 'dash', dashMode: 'zoom' },
+  { k: 'H', n: '浅灰 · 实线', s: '对照', ringColor: 'light', ringWidth: 4, seg: 4, gapRange: 'mid', ringStyle: 'solid', dashMode: 'zoom' },
+];
+
+const EFFECTS = [
+  ['pulse', '对照 · 只明暗'],
+  ['fade', '淡入淡出'],
+  ['slide', '上滑换字'],
+  ['type', '打字机'],
+  ['flip', '翻牌'],
+  ['blur', '模糊溶解'],
+  ['scramble', '字符滚动'],
+];
+
+const grid = document.getElementById('grid');
+let minis = [];
+let tab = 'style';
+
+function miniNodeHtml() {
+  return `<div class="node cur mini">
+    <svg class="halo" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="56"/></svg>
+    <span class="glyph"><span class="gl">${TOKENS[0]}</span></span>
+  </div>`;
+}
+
+const PKEYS = ['ringColor', 'ringWidth', 'seg', 'gapRange', 'ringStyle', 'dashMode'];
+
+function matchPreset() {
+  const p = PRESETS.find(x => PKEYS.every(k => x[k] === state[k]));
+  return p ? p.k : '';
+}
+
+function renderGrid() {
+  minis = [];
+  const matchKey = matchPreset();
+  if (tab === 'style') {
+    grid.innerHTML = PRESETS.map(p => `
+      <button class="cell ${p.k === matchKey ? 'on' : ''}" data-p="${p.k}">
+        <span class="kk">${p.k}</span>
+        ${miniNodeHtml()}
+        <b>${p.n}</b><i>${p.s}</i>
+      </button>`).join('');
+    grid.querySelectorAll('.cell').forEach(cell => {
+      const p = PRESETS.find(x => x.k === cell.dataset.p);
+      minis.push(new BreathNode(cell.querySelector('.node'), { cfg: { ...state, ...p } }));
+    });
+  } else {
+    grid.innerHTML = EFFECTS.map(([k, name]) => `
+      <button class="cell ${k === state.effect ? 'on' : ''}" data-fx="${k}">
+        ${miniNodeHtml()}
+        <b>${name}</b>
+      </button>`).join('');
+    grid.querySelectorAll('.cell').forEach(cell => {
+      minis.push(new BreathNode(cell.querySelector('.node'), { effect: cell.dataset.fx }));
+    });
+  }
+}
+
+/* ============================================================
+ * 7. 启动
+ * ==========================================================*/
+resolveColors();
+buildLUT();
+renderGrid();
+
+const mainNode = new BreathNode(nodesEl.querySelector('.node.cur'));
+
+let t0 = performance.now();
+function loop(now) {
+  const e = (now - t0) / 1000;
+  mainNode.tick(e);
+  for (const m of minis) m.tick(e);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+/* ============================================================
+ * 8. 面板交互
+ * ==========================================================*/
+const panel = document.querySelector('.panel');
+
+const TEXT = {
+  ringColor: { hair: '极浅', faint: '很浅', light: '浅灰', mid: '中灰', deep: '深灰' },
+  ringWidth: { 2: '2px', 3: '3px', 4: '4px', 5: '5px' },
+  sMin: { 1.05: '贴边', 1.12: '留 3px', 1.2: '留 6px' },
+  amp: { 1.42: '1.42×', 1.5: '1.50×', 1.55: '1.55×', 1.7: '1.70×' },
+  fade: { 1: '不变淡', 0.55: '略淡', 0.25: '明显淡' },
+  gapRange: { tight: '缝窄', mid: '缝中', wide: '缝宽' },
+  dashMode: { open: '缝开合', keep: '段长固定', zoom: '整环扩缩不转' },
+  breathe: { size: '大小+缝隙', gap: '只开合缝隙' },
+};
+
+function updateSummary() {
+  const form = state.ringStyle === 'dash'
+    ? `${state.seg} 段虚线 · ${TEXT.dashMode[state.dashMode]}`
+    : '实线';
+  document.getElementById('summary').textContent =
+    `外圈 ${TEXT.ringColor[state.ringColor]} · ${form} · ${TEXT.ringWidth[state.ringWidth]} · ` +
+    `${TEXT.gapRange[state.gapRange]} · 呼吸靠${TEXT.breathe[state.breathe]}`;
+}
+
+function syncPanel() {
+  panel.querySelectorAll('.seg[data-k]').forEach(seg => {
+    const k = seg.dataset.k;
+    seg.querySelectorAll('button').forEach(b => {
+      if (k === 'mode') {
+        const cur = state.ringStyle === 'dash' ? String(state.seg) : 'solid';
+        b.classList.toggle('on', cur === b.dataset.v);
+      } else {
+        b.classList.toggle('on', String(state[k]) === b.dataset.v);
+      }
+    });
+  });
+  panel.querySelectorAll('#fxGrid button').forEach(b => {
+    b.classList.toggle('on', b.dataset.v === state.effect);
+  });
+  updateSummary();
+}
+
+function applyPreset(p) {
+  PKEYS.forEach(k => { state[k] = p[k]; });
+  syncPanel();
+  mainNode.applyStyle();
+  buildLUT();
+  drawCurve();
+  placeBubble();
+}
+
+panel.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  // 分段按钮的 key 挂在父级 .seg 上，效果按钮的 key 挂在自己身上
+  const seg = b.closest('.seg[data-k]');
+  const k = b.dataset.k || (seg && seg.dataset.k);
+  const v = b.dataset.v;
+  if (!k || !v) return;
+
+  if (k === 'effect') {
+    state.effect = v;
+    mainNode.reset();
+  } else if (k === 'mode') {
+    if (v === 'solid') { state.ringStyle = 'solid'; }
+    else { state.ringStyle = 'dash'; state.seg = parseInt(v, 10); }
+  } else if (k === 'ringColor' || k === 'gapRange' || k === 'breathe' || k === 'dashMode' || k === 'shadow') {
+    state[k] = v;
+  } else if (k === 'ringWidth' || k === 'sMin' || k === 'amp' || k === 'fade') {
+    state[k] = parseFloat(v);
+  } else if (k === 'period' || k === 'ratio' || k === 'hold') {
+    state[k] = parseFloat(v);
+  }
+
+  syncPanel();
+  mainNode.applyStyle();
+
+  if (k === 'amp' || k === 'breathe') { buildLUT(); drawCurve(); placeBubble(); }
+  if (k === 'dashMode') drawCurve();
+  if (k === 'ratio') { buildLUT(); drawCurve(); }
+  if (k === 'period' || k === 'hold') drawCurve();
+
+  // 手动改了就取消速览里的高亮（不再是某个预设）
+  if (tab === 'style' && k !== 'effect') {
+    const match = matchPreset();
+    grid.querySelectorAll('.cell').forEach(c => c.classList.toggle('on', !!match && c.dataset.p === match));
+  }
+});
+
+document.getElementById('tabs').addEventListener('click', e => {
+  const b = e.target.closest('button[data-tab]');
+  if (!b) return;
+  tab = b.dataset.tab;
+  document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b));
+  renderGrid();
+});
+
+grid.addEventListener('click', e => {
+  const cell = e.target.closest('.cell');
+  if (!cell) return;
+  if (tab === 'style') {
+    applyPreset(PRESETS.find(p => p.k === cell.dataset.p));
+  } else {
+    state.effect = cell.dataset.fx;
+    mainNode.reset();
+    syncPanel();
+  }
+  grid.querySelectorAll('.cell').forEach(c => c.classList.toggle('on', c === cell));
+});
+
+/* ============================================================
+ * 9. 速度曲线
+ * ==========================================================*/
+function drawCurve() {
+  const c = document.getElementById('curve');
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = c.clientWidth || 288, h = 56;
+  c.width = w * dpr; c.height = h * dpr;
+  const g = c.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+
+  const cs = getComputedStyle(document.documentElement);
+  const pri = cs.getPropertyValue('--pri-rgb').trim() || '75,111,240';
+  const line = cs.getPropertyValue('--line').trim() || '#E4EAF8';
+  const muted = cs.getPropertyValue('--muted').trim() || '#7C87A3';
+
+  const P = state.period, half = P / 2, move = Math.max(.05, half - state.hold);
+  const padT = 8, padB = 11;
+  // 纵轴就是呼吸进度：实线模式=半径，虚线模式=缝隙宽度
+  const yOf = u => (h - padB) - u * (h - padT - padB);
+
+  g.strokeStyle = line;
+  g.lineWidth = 1;
+  g.beginPath();
+  g.moveTo(0, h - padB + .5);
+  g.lineTo(w, h - padB + .5);
+  g.stroke();
+
+  const pts = [];
+  for (let i = 0; i <= 240; i++) {
+    const t = i / 240 * P;
+    let u;
+    if (t < half) u = uOf(Math.min(t, move) / move);
+    else u = uOf(1 - Math.min(t - half, move) / move);
+    pts.push([t / P * w, yOf(u)]);
+  }
+
+  const grad = g.createLinearGradient(0, padT, 0, h - padB);
+  grad.addColorStop(0, `rgba(${pri},.20)`);
+  grad.addColorStop(1, `rgba(${pri},.02)`);
+  g.beginPath();
+  g.moveTo(pts[0][0], h - padB);
+  pts.forEach(p => g.lineTo(p[0], p[1]));
+  g.lineTo(pts[pts.length - 1][0], h - padB);
+  g.closePath();
+  g.fillStyle = grad;
+  g.fill();
+
+  g.beginPath();
+  pts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]));
+  g.strokeStyle = `rgba(${pri},.95)`;
+  g.lineWidth = 2;
+  g.lineJoin = 'round';
+  g.stroke();
+
+  g.fillStyle = muted;
+  g.font = '600 9px -apple-system,"PingFang SC",sans-serif';
+  g.textAlign = 'center';
+  g.fillText('吸气', w * .25, h - 1);
+  g.fillText('呼气', w * .75, h - 1);
+
+  const lg = document.getElementById('legend');
+  const byGap = state.ringStyle === 'dash' && (state.dashMode !== 'zoom' || state.breathe === 'gap');
+  lg.innerHTML = byGap
+    ? '<b></b>缝窄 · 陡 → 快<b class="b2"></b>缝宽 · 平 → 慢'
+    : '<b></b>小圈 · 陡 → 快<b class="b2"></b>大圈 · 平 → 慢';
+}
+
+syncPanel();
+drawCurve();
+window.addEventListener('resize', drawCurve);
+</script>
+</body>
+</html>

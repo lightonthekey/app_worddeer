@@ -159,8 +159,17 @@ class Unit {
   int get no => int.tryParse(id.substring(1)) ?? 0;
 }
 
-/// 课程进度：级别 / 关卡 / 主题 / 今日目标。
-/// 与 [Progress] 的 SRS 记忆状态分开存，互不干扰。
+/// 学习页要学的一批新词（[unitId] 是这批词第一个词所在的关）
+class NewBatch {
+  final String unitId;
+  final List<Word> words;
+
+  const NewBatch(this.unitId, this.words);
+
+  bool get isEmpty => words.isEmpty;
+}
+
+/// 课程进度：级别 / 关卡 / 主题 / 今日目标。/// 与 [Progress] 的 SRS 记忆状态分开存，互不干扰。
 class Curriculum {
   Curriculum._();
   static final Curriculum I = Curriculum._();
@@ -410,6 +419,27 @@ class Curriculum {
 
   int passedCount(String lv) =>
       unitsOf(lv).where((u) => isPassed(lv, u.id)).length;
+
+  /// 学习页的一批新词：从当前关往后，按**单元顺序**取没学过的词。
+  ///
+  /// 不能用 [Progress.newWords]（那是全库字母序），否则复习页学到的词
+  /// 和下一关要练的词对不上，用户会觉得「学的和练的不是一回事」。
+  /// 返回的 [NewBatch.unitId] 是这批词**第一个**词所在的关，标题用它。
+  NewBatch newBatch({int limit = perUnit}) {
+    final lv = curLv;
+    final units = unitsOf(lv);
+    final out = <Word>[];
+    var unitId = '';
+    for (var i = currentIndex(lv); i < units.length && out.length < limit; i++) {
+      for (final w in units[i].words) {
+        if (Progress.I.states.containsKey(w.en)) continue;
+        if (out.isEmpty) unitId = units[i].id;
+        out.add(w);
+        if (out.length >= limit) break;
+      }
+    }
+    return NewBatch(unitId, out);
+  }
 
   /// 当前该学到第几关（全部通关时返回最后一关）
   int currentIndex(String lv) {

@@ -3,11 +3,13 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../bank.dart';
+import '../breath_node.dart';
 import '../curriculum.dart';
 import '../entitlement.dart';
 import '../progress.dart';
 import '../ui.dart';
 import 'checkin.dart';
+import 'level_words.dart';
 import 'match.dart';
 import 'paywall.dart';
 import 'session.dart';
@@ -364,7 +366,8 @@ class _HomePageState extends State<HomePage>
     final open = c.isOpen(lv, i);
     final byPlan = c.lockedByPlan(lv, i);
     final isCur = i == cur;
-    final size = isCur ? 70.0 : 56.0;
+    // 当前关不再放大：和普通关同为 56，靠外圈虚线而不是尺寸来「一眼找到」
+    const size = 56.0;
 
     final Gradient? grad;
     final Color bg;
@@ -415,16 +418,68 @@ class _HomePageState extends State<HomePage>
     }
 
     final glyph = done
-        ? Icon(Icons.check_rounded,
-            size: isCur ? 28 : 24, color: Colors.white)
+        ? Icon(Icons.check_rounded, size: 24, color: Colors.white)
         : (u.review
-            ? Icon(Icons.auto_stories_rounded,
-                size: isCur ? 24 : 20, color: fg)
+            ? Icon(Icons.auto_stories_rounded, size: 20, color: fg)
             : Text('${i + 1}',
                 style: TextStyle(
-                    fontSize: isCur ? 21 : 15,
+                    fontSize: 15, fontWeight: FontWeight.w800, color: fg)));
+
+    // 当前关：外圈 5 段虚线随呼吸张合，内圈文字轮换 4 种动画。
+    // 整块交给 BreathNode，它自带 controller，不跟着首页重建。
+    if (isCur && !done) {
+      final seen = u.words
+          .where((w) => Progress.I.states.containsKey(w.en))
+          .length;
+      return [
+        Positioned(
+          left: geo.x(i) - size / 2,
+          top: geo.y(i) - size / 2,
+          width: size,
+          height: size,
+          child: Semantics(
+            button: true,
+            label: '第 ${i + 1} 关 ${u.id}，当前关，'
+                '${u.review ? '复习关' : '新词关'}',
+            child: GestureDetector(
+              onTap: () => _openLevel(i),
+              child: BreathNode(
+                size: size,
+                tokens: [u.id, '${i + 1}', '$seen/${u.total}'],
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [kHeroA, kHeroB],
+                ),
+                textStyle: const TextStyle(
+                    fontSize: 14,
                     fontWeight: FontWeight.w800,
-                    color: fg)));
+                    color: Colors.white,
+                    letterSpacing: .1),
+              ),
+            ),
+          ),
+        ),
+        _bubble(geo, i, done, size),
+      ];
+    }
+
+    // 普通关：一层实心影撑出厚度，不用呼吸（省得一屏里十几个节点一起动）
+    Widget paint() {
+      return Container(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: grad == null ? bg : null,
+          gradient: grad,
+          border: Border.all(color: border, width: grad == null ? 2 : 0),
+          boxShadow: [
+            BoxShadow(color: shadow, offset: const Offset(0, 4)),
+          ],
+        ),
+        alignment: Alignment.center,
+        child: glyph,
+      );
+    }
 
     return [
       Positioned(
@@ -448,52 +503,8 @@ class _HomePageState extends State<HomePage>
               _openLevel(i);
             }
           },
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              // 当前关：一圈静态柔光（不做无限呼吸动画，省电也省测试时间）
-              if (isCur && !done)
-                Positioned(
-                  left: -9,
-                  top: -9,
-                  width: size + 18,
-                  height: size + 18,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                          color: kDash, width: 2),
-                    ),
-                  ),
-                ),
-              Container(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: grad == null ? bg : null,
-                  gradient: grad,
-                  border: Border.all(
-                      color: border, width: grad == null ? 2 : 0),
-                  boxShadow: [
-                    BoxShadow(
-                        color: shadow, offset: const Offset(0, 4)),
-                    if (isCur)
-                      BoxShadow(
-                          color: ta(kPrimaryDeep, 0x8C),
-                          blurRadius: 26,
-                          offset: Offset(0, 10)),
-                  ],
-                ),
-                alignment: Alignment.center,
-                child: glyph,
-              ),
-              if (isCur && !done)
-                const Positioned(
-                  right: -3,
-                  top: -13,
-                  child: Text('🚩', style: TextStyle(fontSize: 16)),
-                ),
-            ],
-          ),
+          // 只有当前关需要每帧重画，已经在上面单独返回了
+          child: paint(),
         ),
         ),
       ),
@@ -509,10 +520,12 @@ class _HomePageState extends State<HomePage>
     const w = 112.0;
     const h = 32.0;
     final x = geo.x(i);
-    final rightRoom = geo.width - 16 - (x + size / 2 + 8);
-    final leftRoom = (x - size / 2 - 8) - 16;
+    // 让开张满时的虚线圈（半径 1.55×），否则气泡会压在弧上
+    const gap = 20.0;
+    final rightRoom = geo.width - 16 - (x + size / 2 + gap);
+    final leftRoom = (x - size / 2 - gap) - 16;
     final toRight = rightRoom >= w || rightRoom >= leftRoom;
-    final left = toRight ? x + size / 2 + 8 : x - size / 2 - 8 - w;
+    final left = toRight ? x + size / 2 + gap : x - size / 2 - gap - w;
     final top = geo.y(i) - h / 2;
 
     return Positioned(
@@ -1348,6 +1361,25 @@ class _HomePageState extends State<HomePage>
     final units = c.unitsOf(lv);
     if (i < 0 || i >= units.length) return;
     final u = units[i];
+
+    // 学习关先认词，再进配对棋盘。
+    // 一屏 4 对全是生词时，配对只能靠穷举试错；先给一次「英文—中文」的
+    // 呈现（20 个一屏、可下滑），再进关卡。复习关的词都学过，不再认。
+    if (!u.review) {
+      final info = kLevels.firstWhere((l) => l.id == lv,
+          orElse: () => kLevels.first);
+      final go = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => LevelWordsPage(
+            words: u.words,
+            unitId: u.id,
+            levelName: '${info.id} ${info.name}',
+          ),
+        ),
+      );
+      if (!mounted || go != true) return;
+    }
+
     await _runSession(
       words: u.words,
       title: u.title,

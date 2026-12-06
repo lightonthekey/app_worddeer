@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../audio.dart';
 import '../bank.dart';
+import '../curriculum.dart';
 import '../progress.dart';
 import '../ui.dart';
+import 'learn_words.dart';
 import 'session.dart';
 import 'word_detail.dart';
 
@@ -22,6 +24,7 @@ class ReviewPage extends StatelessWidget {
     final p = Progress.I;
     final due = p.dueWords();
     final wrong = p.wrongBook();
+    final batch = Curriculum.I.newBatch();
 
     return SafeArea(
       child: ListView(
@@ -87,6 +90,8 @@ class ReviewPage extends StatelessWidget {
               ],
             ),
           ),
+          const SizedBox(height: 12),
+          _newCard(context, batch),
           const SizedBox(height: 24),
           Row(
             children: [
@@ -143,6 +148,73 @@ class ReviewPage extends StatelessWidget {
                     style: TextStyle(fontSize: 11, color: kMuted)),
               ),
           ],
+        ],
+      ),
+    );
+  }
+
+  Widget _newCard(BuildContext context, NewBatch batch) {
+    final c = Curriculum.I;
+    final lv = kLevels.firstWhere((l) => l.id == c.curLv,
+        orElse: () => kLevels.first);
+    final empty = batch.isEmpty;
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: kCard,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: kLine),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(empty ? '0' : '${batch.words.length}',
+                    style: TextStyle(
+                        fontSize: 30,
+                        fontWeight: FontWeight.w700,
+                        color: empty ? kN3 : kPrimary)),
+                Text(empty ? '个新词待学' : '个新词待学 · ${batch.unitId}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: kMuted)),
+              ],
+            ),
+          ),
+          ElevatedButton(
+            onPressed: empty
+                ? null
+                : () async {
+                    final ok = await Navigator.of(context).push<bool>(
+                      MaterialPageRoute(
+                        builder: (_) => LearnWordsPage(
+                          words: batch.words,
+                          unitId: batch.unitId,
+                          levelName: '${lv.id} ${lv.name}',
+                        ),
+                      ),
+                    );
+                    if (ok == true) appTick.value++;
+                  },
+            style: ElevatedButton.styleFrom(
+              // 浅底：不跟上面的「开始复习」抢注意力
+              backgroundColor: kPrimary50,
+              foregroundColor: kPrimaryDeep,
+              disabledBackgroundColor: kN1,
+              disabledForegroundColor: kMuted,
+              elevation: 0,
+              side: BorderSide(color: kPriLine),
+              padding: const EdgeInsets.symmetric(horizontal: 19, vertical: 13),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14)),
+            ),
+            child: Text(empty ? '已学完' : '学习单词',
+                style: const TextStyle(
+                    fontSize: 13.5, fontWeight: FontWeight.w600)),
+          ),
         ],
       ),
     );
