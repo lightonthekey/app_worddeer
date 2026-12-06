@@ -6,20 +6,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:app_worddeer/bank.dart';
+import 'package:app_worddeer/breath_node.dart';
 import 'package:app_worddeer/curriculum.dart';
 import 'package:app_worddeer/entitlement.dart';
 import 'package:app_worddeer/pages/home.dart';
 import 'package:app_worddeer/progress.dart';
 import 'package:app_worddeer/ui.dart';
 
-/// 首页当前关「呼吸」的四帧对照（不是回归测试）。
+/// 当前关「呼吸」的视觉留档（不是回归测试）。
 ///
-/// 注意：这个探针需要动画真的跑，跑之前把 `lib/ui.dart` 里的
-/// `kInWidgetTest` 临时改成 `false`，跑完改回来 —— 否则截到的是静态帧。
+/// 测试环境里动画不跑（[kInWidgetTest]），所以这里不去截动画的某一帧 ——
+/// 那必然拍到静态帧，还依赖 pump 的毫秒数，golden 一改就漂。
+/// 改成把呼吸进度 u 直接喂给 [BreathRing]，收 / 中 / 张三档稳定可复现。
 ///
 ///   flutter test test/breath_probe.dart --update-goldens
 ///
-/// 产物：test/shots/breath-01..04.png（收 → 张 → 收）
+/// 产物：test/shots/breath-ring-01..03.png（收 → 中 → 张）、breath-home.png
 Future<void> _loadFont() async {
   final bytes = File('C:/Windows/Fonts/Deng.ttf').readAsBytesSync();
   // 同时注册成 Roboto：首页里大量 Text 用裸 TextStyle，不带 family，
@@ -31,14 +33,45 @@ Future<void> _loadFont() async {
   }
 }
 
-Widget _app() => MaterialApp(
+Widget _app(Widget home) => MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: buildTheme().copyWith(
         textTheme: buildTheme()
             .textTheme
             .apply(fontFamily: 'Probe', fontFamilyFallback: const ['Roboto']),
       ),
-      home: const Scaffold(body: HomePage()),
+      home: home,
+    );
+
+/// 单独一个节点：外圈 + 内圈，背景用首页的底色
+Widget _node(double u) => Scaffold(
+      backgroundColor: kBg,
+      body: Center(
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            BreathRing(size: 56, u: u),
+            Container(
+              width: 56,
+              height: 56,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [kPrimary, kPrimaryDeep],
+                ),
+              ),
+              child: const Text('U21',
+                  style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white)),
+            ),
+          ],
+        ),
+      ),
     );
 
 void main() {
@@ -52,29 +85,39 @@ void main() {
     Ent.I.ent = const Entitlement();
   });
 
-  testWidgets('当前关呼吸四帧', (tester) async {
+  testWidgets('外圈三相位：收 / 中 / 张', (tester) async {
     tester.view.physicalSize = const Size(780, 1688);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(_app());
+    const shots = [0.0, .5, 1.0];
+    for (var i = 0; i < shots.length; i++) {
+      await tester.pumpWidget(_app(_node(shots[i])));
+      await tester.pump();
+      await expectLater(
+        find.byType(BreathRing),
+        matchesGoldenFile('shots/breath-ring-0${i + 1}.png'),
+      );
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('首页当前关布局（静态帧）', (tester) async {
+    tester.view.physicalSize = const Size(780, 1688);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      _app(const Scaffold(body: HomePage())),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 16));
 
-    // 周期 3200ms（0 → 1），来回一次 6400ms
-    const shots = [
-      (1, 0), // 收
-      (2, 3200), // 张到最大
-      (3, 3200), // 回到收
-      (4, 1600), // 又半张
-    ];
+    await expectLater(
+      find.byType(HomePage),
+      matchesGoldenFile('shots/breath-home.png'),
+    );
 
-    for (final (i, gap) in shots) {
-      if (gap > 0) await tester.pump(Duration(milliseconds: gap));
-      await expectLater(
-        find.byType(HomePage),
-        matchesGoldenFile('shots/breath-0$i.png'),
-      );
-    }
+    await tester.pumpWidget(const SizedBox());
   });
 }

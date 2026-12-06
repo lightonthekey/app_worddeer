@@ -86,10 +86,7 @@ class _BreathNodeState extends State<BreathNode>
               child: Stack(
                 alignment: Alignment.center,
                 children: [
-                  CustomPaint(
-                    size: Size.square(ring),
-                    painter: _RingPainter(u: u, nodeSize: widget.size),
-                  ),
+                  BreathRing(size: widget.size, u: u),
                   Container(
                     width: widget.size,
                     height: widget.size,
@@ -124,6 +121,29 @@ class _BreathNodeState extends State<BreathNode>
 
 /// 外圈：5 段等分圆弧。段长钉死在「小圈」时的长度，
 /// 圈涨大后多出来的周长全变成缝 —— 呼吸感来自缝隙变宽，而不是段变长。
+///
+/// 单独成 widget 是为了让视觉探针能在**固定相位**截图：
+/// 测试环境里动画不跑（见 [kInWidgetTest]），抓不到中间态，
+/// 只能把 u 直接喂进来才拍得到「收到最小 / 张到最大」的对照图。
+class BreathRing extends StatelessWidget {
+  const BreathRing({super.key, required this.size, required this.u});
+
+  /// 节点直径（外圈画到 size * 1.62 的框里）
+  final double size;
+
+  /// 0 = 收到最小，1 = 张到最大
+  final double u;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size * 1.62,
+      height: size * 1.62,
+      child: CustomPaint(painter: _RingPainter(u: u, nodeSize: size)),
+    );
+  }
+}
+
 class _RingPainter extends CustomPainter {
   _RingPainter({required this.u, required this.nodeSize});
 

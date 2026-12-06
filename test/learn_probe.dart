@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -229,10 +230,8 @@ void main() {
     await tester.tap(find.text('练一下'));
     await tester.pumpAndSettle();
     expect(find.byType(PracticePage), findsOneWidget);
-    await expectLater(
-      find.byType(PracticePage),
-      matchesGoldenFile('shots/learn-09-practice.png'),
-    );
+    // 练习页的选项是随机抽的，这里只截「回到学习页」那帧；
+    // 练习页本身由下面单独一条用例固定随机种子再截，否则 golden 会飘
 
     // 关掉练习：回到学习页，还是刚才那个词
     await tester.tap(find.byIcon(Icons.close));
@@ -299,6 +298,28 @@ void main() {
     );
 
     Progress.I.states.clear();
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  // 练习页的干扰项是随机抽的，必须固定种子，否则每次跑出来的四个选项都不一样
+  testWidgets('练习页：固定随机种子', (tester) async {
+    tester.view.physicalSize = const Size(780, 1688);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(_app(PracticePage(
+      word: _b1Words()[2],
+      setNo: 0,
+      random: Random(7),
+    )));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    await expectLater(
+      find.byType(PracticePage),
+      matchesGoldenFile('shots/learn-09-practice.png'),
+    );
+
     await tester.pumpWidget(const SizedBox());
   });
 }
